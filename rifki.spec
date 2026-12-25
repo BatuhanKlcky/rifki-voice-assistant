@@ -32,7 +32,10 @@ try:
     datas += collect_data_files("av")
 except Exception:
     pass
-datas += [(str(Path(SPECPATH) / "bridge" / "static"), "bridge/static")]
+datas += [
+    (str(Path(SPECPATH) / "bridge" / "static"), "bridge/static"),
+    (str(Path(SPECPATH) / "assets" / "rifki.png"), "assets"),
+]
 _cf = Path(SPECPATH) / "tools" / "cloudflared.exe"
 if _cf.is_file():
     datas += [(str(_cf), "tools")]
@@ -82,6 +85,7 @@ hiddenimports = [
     "av.video",
     "aioice",
     "pylibsrtp",
+    "ui.ui_3d",
     "core.version",
     "core.updater",
     "tools.media",

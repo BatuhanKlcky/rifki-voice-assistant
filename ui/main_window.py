@@ -26,6 +26,9 @@ from ui.animations import (
     CoreWidget, RadialGauge, WaveformWidget, paint_command_deck, paint_brackets,
     AsciiBackdrop, AsciiEyeAnchor,
 )
+from ui.ui_3d import (
+    Icon3DButton, Badge3DPlaque, Panel3D, Step3DCard, OrbGauge3D,
+)
 from bridge.pairing import ensure_bridge_token, tunnel_manager
 from bridge.service import mobile_bridge
 from config.settings import settings
@@ -122,6 +125,18 @@ PILL_COPY = {
 
 
 def _build_tray_icon_pixmap() -> QPixmap:
+    import sys
+    from pathlib import Path
+    candidates = [settings.BASE_DIR / "assets" / "rifki.png"]
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(Path(meipass) / "assets" / "rifki.png")
+    for icon_path in candidates:
+        if icon_path.is_file():
+            pm = QPixmap(str(icon_path))
+            if not pm.isNull():
+                return pm.scaled(64, 64, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+
     size = 64
     pixmap = QPixmap(size, size)
     pixmap.fill(Qt.transparent)
@@ -456,6 +471,7 @@ class MainWindow(QWidget):
         self.voice_worker.wake_acknowledged.connect(self.on_wake_acknowledged)
 
         self._mobile_busy = False
+        self._game_mode_active = False
         self._pairing_window = None
         self._pending_release: Optional[ReleaseInfo] = None
         self._update_worker: Optional[UpdateWorker] = None
@@ -501,7 +517,7 @@ class MainWindow(QWidget):
 
         self._ascii_timer = QTimer(self)
         self._ascii_timer.timeout.connect(self.update)
-        self._ascii_timer.start(33)  # ~30 FPS pürüzsüz animasyon
+        self._ascii_timer.start(66)  # adaptif: beklemede ~15 FPS, aktifte ~30 FPS, oyun modunda 4 FPS
 
     def _setup_tray_icon(self):
         icon = QIcon(_build_tray_icon_pixmap())
@@ -740,10 +756,45 @@ class MainWindow(QWidget):
             )
             _user32.SetForegroundWindow(hwnd)
 
+    def _sync_render_cadence(self):
+        if not self.isVisible():
+            for name in ("_ascii_timer", "_blink_timer", "_stats_timer", "_clock_timer"):
+                t = getattr(self, name, None)
+                if t is not None:
+                    t.stop()
+            if hasattr(self, "waveform"):
+                self.waveform.set_paused(True)
+            return
+
+        if hasattr(self, "_stats_timer") and not self._stats_timer.isActive():
+            self._stats_timer.start(2000)
+        if hasattr(self, "_clock_timer") and not self._clock_timer.isActive():
+            self._clock_timer.start(1000)
+        if hasattr(self, "_blink_timer") and not self._blink_timer.isActive():
+            self._blink_timer.start(700)
+        if hasattr(self, "waveform"):
+            self.waveform.set_paused(False)
+
+        if hasattr(self, "ascii_backdrop") and self.ascii_backdrop is not None:
+            self.ascii_backdrop.set_eco_mode(self._game_mode_active)
+            state = self.ascii_backdrop.state
+        else:
+            state = "OFF"
+
+        if hasattr(self, "_ascii_timer"):
+            if self._game_mode_active:
+                interval = 250
+            elif state in ("OFF", "IDLE"):
+                interval = 66
+            else:
+                interval = 33
+            self._ascii_timer.setInterval(interval)
+            if not self._ascii_timer.isActive():
+                self._ascii_timer.start(interval)
+
     def showEvent(self, event):
         super().showEvent(event)
-        if hasattr(self, "_ascii_timer") and not self._ascii_timer.isActive():
-            self._ascii_timer.start(33)
+        self._sync_render_cadence()
         QTimer.singleShot(0, self._anchor_to_desktop)
         if not self._listening_autostarted:
             self._listening_autostarted = True
@@ -754,8 +805,7 @@ class MainWindow(QWidget):
 
     def hideEvent(self, event):
         super().hideEvent(event)
-        if hasattr(self, "_ascii_timer"):
-            self._ascii_timer.stop()
+        self._sync_render_cadence()
 
     def _arm_listening(self):
         if self._listening_active or self.voice_worker.isRunning():
@@ -935,42 +985,52 @@ class MainWindow(QWidget):
             return True
         return False
 
-    def _section_label(self, text: str) -> QLabel:
-        label = QLabel(text)
-        label.setStyleSheet(
-            "color: #7FD8FF; font-family: Consolas; font-size: 10px; "
-            "font-weight: bold; letter-spacing: 1px; background: transparent;"
+    def _section_label(self, text: str) -> Badge3DPlaque:
+        badge = Badge3DPlaque(
+            text,
+            accent="#7FD8FF",
+            title_pt=8,
+            align=Qt.AlignLeft,
+            radius=7.0,
+            depth=2.0,
+            pad_x=10,
+            pad_y=3,
         )
-        return label
+        return badge
 
     def _meta_row(self, key: str, value: str):
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
-        key_label = QLabel(key)
-        key_label.setStyleSheet(
-            "color: #6D8FA3; font-family: Consolas; font-size: 11px; background: transparent;"
+        row.setSpacing(6)
+        key_badge = Badge3DPlaque(
+            key,
+            accent="#4A7E96",
+            title_pt=8,
+            align=Qt.AlignLeft,
+            radius=6.0,
+            depth=1.5,
+            pad_x=9,
+            pad_y=2,
         )
-        value_label = QLabel(value)
-        value_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        value_label.setStyleSheet(
-            "color: #E7F7FF; font-family: Consolas; font-size: 11px; font-weight: bold; background: transparent;"
+        val_badge = Badge3DPlaque(
+            value,
+            accent="#3DF0FF",
+            title_pt=8,
+            align=Qt.AlignRight,
+            radius=6.0,
+            depth=1.5,
+            pad_x=9,
+            pad_y=2,
         )
-        row.addWidget(key_label)
+        row.addWidget(key_badge)
         row.addStretch()
-        row.addWidget(value_label)
-        return row, value_label
+        row.addWidget(val_badge)
+        return row, val_badge
 
-    def _window_button(self, text: str, color: str, slot, tip: str) -> QPushButton:
-        button = QPushButton(text)
-        button.setCursor(Qt.PointingHandCursor)
-        button.setFixedSize(28, 24)
+    def _window_button(self, kind: str, color: str, slot, tip: str) -> Icon3DButton:
+        button = Icon3DButton("", kind=kind, accent=color, circular=True)
         button.setToolTip(tip)
         button.clicked.connect(slot)
-        button.setStyleSheet(
-            f"QPushButton {{ background: transparent; color: {color}; border: none; "
-            f"font-family: Consolas; font-size: 14px; }}"
-            f"QPushButton:hover {{ color: #FFFFFF; }}"
-        )
         return button
 
     def _build_ui(self):
@@ -998,93 +1058,92 @@ class MainWindow(QWidget):
 
     def _build_header(self):
         top_bar = QHBoxLayout()
-        top_bar.setSpacing(14)
+        top_bar.setSpacing(12)
 
-        brand = QVBoxLayout()
-        brand.setSpacing(0)
-        kicker = QLabel("NEURAL VOICE SYSTEM")
-        kicker.setStyleSheet(
-            "color: #6D8FA3; font-family: Consolas; font-size: 10px; letter-spacing: 2px; background: transparent;"
+        self.brand_badge = Badge3DPlaque(
+            "RIFKI",
+            "NEURAL VOICE SYSTEM",
+            accent=NEON_CYAN,
+            title_pt=16,
+            sub_pt=7,
+            align=Qt.AlignLeft,
+            radius=12.0,
+            depth=3.5,
+            pad_x=16,
+            pad_y=5,
         )
-        title = QLabel("RIFKI")
-        title.setStyleSheet(
-            "color: #F4FDFF; font-family: Consolas; font-size: 22px; "
-            "font-weight: bold; letter-spacing: 6px; background: transparent;"
-        )
-        brand.addWidget(kicker)
-        brand.addWidget(title)
-        top_bar.addLayout(brand)
+        top_bar.addWidget(self.brand_badge)
 
         top_bar.addStretch()
 
-        self.sys_status_frame = HudPanel()
-        sys_layout = QHBoxLayout(self.sys_status_frame)
-        sys_layout.setContentsMargins(14, 6, 14, 6)
-        self.sys_dot = QLabel("●")
-        self.sys_text = QLabel("SİSTEM  KAPALI")
-        self.sys_text.setStyleSheet(
-            "color: #C7F5FF; font-family: Consolas; font-size: 11px; font-weight: bold; "
-            "letter-spacing: 1px; background: transparent;"
+        self.sys_status_badge = Badge3DPlaque(
+            "SİSTEM  KAPALI",
+            accent="#6d8fa3",
+            title_pt=9,
+            show_led=True,
+            align=Qt.AlignLeft,
+            radius=14.0,
+            depth=3.0,
+            pad_x=16,
+            pad_y=6,
         )
-        sys_layout.addWidget(self.sys_dot)
-        sys_layout.addWidget(self.sys_text)
-        top_bar.addWidget(self.sys_status_frame)
+        top_bar.addWidget(self.sys_status_badge)
 
         top_bar.addStretch()
 
-        clock_box = QVBoxLayout()
-        clock_box.setSpacing(0)
-        self.date_label = QLabel("")
-        self.date_label.setAlignment(Qt.AlignRight)
-        self.date_label.setStyleSheet(
-            "color: #7FD8FF; font-family: Consolas; font-size: 11px; background: transparent;"
+        self.clock_badge = Badge3DPlaque(
+            "00:00:00",
+            "",
+            accent=NEON_CYAN,
+            title_pt=14,
+            sub_pt=8,
+            align=Qt.AlignRight,
+            radius=12.0,
+            depth=3.5,
+            pad_x=14,
+            pad_y=4,
         )
-        self.clock_label = QLabel("00:00:00")
-        self.clock_label.setAlignment(Qt.AlignRight)
-        self.clock_label.setStyleSheet(
-            f"color: {NEON_CYAN}; font-family: Consolas; font-size: 18px; font-weight: bold; "
-            "letter-spacing: 1px; background: transparent;"
-        )
-        clock_box.addWidget(self.date_label)
-        clock_box.addWidget(self.clock_label)
-        top_bar.addLayout(clock_box)
+        self.clock_badge.setMinimumWidth(148)
+        top_bar.addWidget(self.clock_badge)
 
-        top_bar.addWidget(self._window_button("—", NEON_CYAN, self.hide, "Tepsiye küçült"))
-        top_bar.addWidget(self._window_button("✕", "#FF6B6B", self._quit_app, "Çıkış"))
+        top_bar.addWidget(self._window_button("minimize", NEON_CYAN, self.hide, "Tepsiye küçült"))
+        top_bar.addWidget(self._window_button("close", "#FF6B6B", self._quit_app, "Çıkış"))
         return top_bar
 
     def _build_left_panel(self):
-        panel = HudPanel("01   /   SİNYAL HATTI")
-        panel.setFixedWidth(360)
+        panel = Panel3D("01  /  SİNYAL HATTI")
+        panel.setFixedWidth(368)
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(14, 32, 14, 14)
+        layout.setContentsMargins(16, 46, 16, 18)
         layout.setSpacing(8)
 
         self._steps = [
-            PipelineStep("01", "DİNLEME"),
-            PipelineStep("02", "ANALİZ"),
-            PipelineStep("03", "ÜRETİM"),
-            PipelineStep("04", "SES ÇIKIŞI"),
+            Step3DCard("01", "DİNLEME"),
+            Step3DCard("02", "ANALİZ"),
+            Step3DCard("03", "ÜRETİM"),
+            Step3DCard("04", "SES ÇIKIŞI"),
         ]
         for step in self._steps:
             layout.addWidget(step)
 
-        layout.addSpacing(8)
-        layout.addWidget(self._section_label("SON İLETİ"))
+        layout.addSpacing(6)
+        layout.addWidget(self._section_label("SON İLETİ"), alignment=Qt.AlignLeft)
         self.ai_status_desc = QLabel(
             f"Bağlantı kapalı. Açıldığında «{self._wake_pretty}» ile uyanırım."
         )
         self.ai_status_desc.setWordWrap(True)
         self.ai_status_desc.setTextFormat(Qt.PlainText)
-        self.ai_status_desc.setMinimumHeight(72)
+        self.ai_status_desc.setMinimumHeight(74)
         self.ai_status_desc.setStyleSheet(
-            "color: #E7F7FF; font-family: Consolas; font-size: 12px; "
-            "background: rgba(0, 8, 16, 160); padding: 10px; border-left: 2px solid #3DF0FF;"
+            "color: #E7F7FF; font-family: Consolas; font-size: 11px; "
+            "background: rgba(6, 24, 42, 128); padding: 10px; "
+            "border: 1px solid rgba(165, 238, 255, 115); "
+            "border-left: 3px solid rgba(61, 240, 255, 220); border-radius: 10px;"
         )
         layout.addWidget(self.ai_status_desc)
 
         layout.addStretch()
-        layout.addWidget(self._section_label("ALT SİSTEMLER"))
+        layout.addWidget(self._section_label("ALT SİSTEMLER"), alignment=Qt.AlignLeft)
 
         engine = {"piper": "PIPER", "edge": "EDGE", "gtts": "GTTS", "pyttsx3": "SAPI"}.get(
             settings.TTS_ENGINE, settings.TTS_ENGINE.upper()
@@ -1106,48 +1165,51 @@ class MainWindow(QWidget):
         self._center_host = host
         center = QVBoxLayout(host)
         center.setContentsMargins(0, 0, 0, 0)
-        center.setSpacing(4)
+        center.setSpacing(6)
         center.addStretch(1)
 
-        kicker = QLabel("SİBERNETİK GÖZ")
-        kicker.setAlignment(Qt.AlignCenter)
-        kicker.setStyleSheet(
-            f"color: {NEON_CYAN}; font-family: Consolas; font-size: 10px; letter-spacing: 3px; background: transparent;"
+        self.eye_kicker_badge = Badge3DPlaque(
+            "SİBERNETİK GÖZ",
+            accent=NEON_CYAN,
+            title_pt=8,
+            radius=11.0,
+            depth=2.5,
+            pad_x=16,
+            pad_y=4,
         )
-        center.addWidget(kicker)
+        center.addWidget(self.eye_kicker_badge, alignment=Qt.AlignHCenter)
 
         self._eye_anchor = AsciiEyeAnchor(self.ascii_backdrop)
         self.core_widget = self._eye_anchor
         center.addWidget(self._eye_anchor, alignment=Qt.AlignHCenter)
 
-        center.addSpacing(16)
-        self.status_label = QLabel("BEKLEMEDE")
-        self.status_label.setAlignment(Qt.AlignCenter)
-        self.status_label.setStyleSheet(
-            "color: #F4FDFF; font-family: Consolas; font-size: 18px; "
-            "font-weight: bold; letter-spacing: 4px; background: transparent;"
+        center.addSpacing(8)
+        self.status_badge = Badge3DPlaque(
+            "BEKLEMEDE",
+            "Ses bağlantısı kapalı",
+            accent=NEON_CYAN,
+            title_pt=14,
+            sub_pt=9,
+            radius=14.0,
+            depth=3.5,
+            pad_x=22,
+            pad_y=6,
         )
-        center.addWidget(self.status_label)
-
-        self.status_detail = QLabel("Ses bağlantısı kapalı")
-        self.status_detail.setAlignment(Qt.AlignCenter)
-        self.status_detail.setStyleSheet(
-            "color: #7FD8FF; font-family: Consolas; font-size: 11px; letter-spacing: 1px; background: transparent;"
-        )
-        center.addWidget(self.status_detail)
+        self.status_badge.setMinimumWidth(290)
+        center.addWidget(self.status_badge, alignment=Qt.AlignHCenter)
 
         self.waveform = WaveformWidget()
         self.waveform.setFixedSize(400, 56)
-        center.addSpacing(10)
+        center.addSpacing(6)
         center.addWidget(self.waveform, alignment=Qt.AlignHCenter)
         center.addStretch(1)
         return host
 
     def _build_right_panel(self):
-        panel = HudPanel("02   /   İLETİŞİM KAYDI")
+        panel = Panel3D("02  /  İLETİŞİM KAYDI")
         panel.setFixedWidth(420)
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(14, 32, 14, 14)
+        layout.setContentsMargins(16, 46, 16, 18)
         layout.setSpacing(8)
 
         self.chat_log = QTextEdit()
@@ -1155,15 +1217,16 @@ class MainWindow(QWidget):
         self.chat_log.setStyleSheet(
             """
             QTextEdit {
-                background-color: rgba(0, 8, 16, 150);
+                background-color: rgba(6, 24, 42, 128);
                 color: #E7F7FF;
                 font-family: Consolas;
                 font-size: 12px;
-                border: 1px solid rgba(61, 240, 255, 35);
+                border: 1px solid rgba(165, 238, 255, 115);
+                border-radius: 10px;
                 padding: 8px;
             }
             QScrollBar:vertical { background: transparent; width: 8px; margin: 0; }
-            QScrollBar::handle:vertical { background: rgba(61, 240, 255, 110); min-height: 24px; }
+            QScrollBar::handle:vertical { background: rgba(61, 240, 255, 130); border-radius: 4px; min-height: 24px; }
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
             QScrollBar:horizontal { height: 0; }
             """
@@ -1173,7 +1236,7 @@ class MainWindow(QWidget):
         )
         layout.addWidget(self.chat_log, stretch=1)
 
-        layout.addWidget(self._section_label("OTURUM"))
+        layout.addWidget(self._section_label("OTURUM"), alignment=Qt.AlignLeft)
         mem_row, _mem = self._meta_row("HAFIZA", "YEREL")
         link_row, _link = self._meta_row("KAYIT", "SES  /  METİN")
         layout.addLayout(mem_row)
@@ -1182,73 +1245,69 @@ class MainWindow(QWidget):
 
     def _build_bottom(self):
         bottom = QHBoxLayout()
-        bottom.setSpacing(8)
+        bottom.setSpacing(10)
 
-        self.cpu_gauge = RadialGauge("CPU", QColor(61, 240, 255))
-        self.ram_gauge = RadialGauge("RAM", QColor(61, 255, 176))
-        self.disk_gauge = RadialGauge("DİSK", QColor(255, 176, 32))
+        self.cpu_gauge = OrbGauge3D("CPU", QColor(61, 240, 255))
+        self.ram_gauge = OrbGauge3D("RAM", QColor(61, 255, 176))
+        self.disk_gauge = OrbGauge3D("DİSK", QColor(255, 176, 32))
         for gauge in (self.cpu_gauge, self.ram_gauge, self.disk_gauge):
             bottom.addWidget(gauge)
 
         bottom.addStretch()
 
         action = QVBoxLayout()
-        action.setSpacing(4)
-        self.toggle_button = QPushButton("SES BAĞLANTISINI AÇ")
-        self.toggle_button.setCursor(Qt.PointingHandCursor)
-        self.toggle_button.setMinimumSize(250, 48)
-        self.toggle_button.clicked.connect(self.toggle_listening)
-        serial = QLabel("RIFKI-MK1    ·    VOX-TR    ·    NODE LOCAL")
-        serial.setAlignment(Qt.AlignRight)
-        serial.setStyleSheet(
-            "color: #4E7084; font-family: Consolas; font-size: 10px; letter-spacing: 1px; background: transparent;"
-        )
-        action.addStretch()
-        self.btn_spotlight = QPushButton("HIZLI KOMUT (Ctrl+Space)")
-        self.btn_spotlight.setCursor(Qt.PointingHandCursor)
-        self.btn_spotlight.setStyleSheet(
-            "QPushButton { background-color: rgba(6, 22, 36, 200); color: #00E5FF; "
-            "border: 1px solid #1C3854; padding: 6px 14px; font-family: Consolas; "
-            "font-size: 11px; font-weight: bold; letter-spacing: 1px; border-radius: 4px; }"
-            "QPushButton:hover { background-color: rgba(14, 42, 68, 220); border-color: #00E5FF; }"
-        )
+        action.setSpacing(6)
+
+        self.btn_spotlight = Icon3DButton("HIZLI KOMUT", kind="spotlight", accent="#00E5FF", subtitle="Ctrl+Space")
+        self.btn_spotlight.setMinimumSize(156, 46)
         self.btn_spotlight.clicked.connect(self.toggle_spotlight)
-        self.btn_vision = QPushButton("👁️ VİZYON AI (Ekrana Bak)")
-        self.btn_vision.setCursor(Qt.PointingHandCursor)
-        self.btn_vision.setStyleSheet(
-            "QPushButton { background-color: rgba(6, 28, 40, 220); color: #00E5FF; "
-            "border: 1px solid #00B4D8; padding: 6px 14px; font-family: Consolas; "
-            "font-size: 11px; font-weight: bold; letter-spacing: 1px; border-radius: 4px; }"
-            "QPushButton:hover { background-color: rgba(14, 56, 80, 240); border-color: #3DFFB0; color: #3DFFB0; }"
-        )
+
+        self.btn_vision = Icon3DButton("VİZYON AI", kind="vision", accent="#00B4D8", subtitle="Ekrana Bak")
+        self.btn_vision.setMinimumSize(148, 46)
         self.btn_vision.clicked.connect(self._run_vision_ai)
 
-        self.btn_game_mode = QPushButton("🎮 OYUN MODU")
-        self.btn_game_mode.setCursor(Qt.PointingHandCursor)
+        self.btn_game_mode = Icon3DButton("OYUN MODU", kind="game", accent="#FFB020", subtitle="Eco HUD")
+        self.btn_game_mode.setMinimumSize(152, 46)
         self.btn_game_mode.setToolTip("Yüksek Performans Güç Planı + RAM Temizliği + Düşük GPU/CPU Eco HUD")
         self.btn_game_mode.clicked.connect(self._toggle_game_mode_ui)
         self._style_game_mode_button(False)
 
-        self.btn_ram_boost = QPushButton("🚀 RAM TEMİZLE")
-        self.btn_ram_boost.setCursor(Qt.PointingHandCursor)
+        self.btn_ram_boost = Icon3DButton("RAM TEMİZLE", kind="ram", accent="#7FD8FF", subtitle="Bellek Aç")
+        self.btn_ram_boost.setMinimumSize(156, 46)
         self.btn_ram_boost.setToolTip("Arka plan uygulamalarının RAM önbelleğini güvenli şekilde boşaltır")
-        self.btn_ram_boost.setStyleSheet(
-            "QPushButton { background-color: rgba(6, 22, 36, 200); color: #7FD8FF; "
-            "border: 1px solid #1C3854; padding: 6px 12px; font-family: Consolas; "
-            "font-size: 11px; font-weight: bold; letter-spacing: 1px; border-radius: 4px; }"
-            "QPushButton:hover { background-color: rgba(14, 48, 74, 230); border-color: #3DFFB0; color: #3DFFB0; }"
-        )
         self.btn_ram_boost.clicked.connect(self._run_ram_boost_ui)
-        
+
+        self.toggle_button = Icon3DButton("SES BAĞLANTISINI AÇ", kind="voice", accent=NEON_CYAN, subtitle="Dinlemeyi Başlat")
+        self.toggle_button.setMinimumSize(280, 50)
+        self.toggle_button.set_font_sizes(10, 7)
+        self.toggle_button.clicked.connect(self.toggle_listening)
+
+        serial_badge = Badge3DPlaque(
+            f"RIFKI v{APP_VERSION}  ·  VOX-TR  ·  LOCAL",
+            accent="#4E7084",
+            title_pt=7,
+            radius=7.0,
+            depth=2.0,
+            pad_x=12,
+            pad_y=3,
+        )
+
         btn_row = QHBoxLayout()
-        btn_row.setSpacing(6)
+        btn_row.setSpacing(8)
         btn_row.addWidget(self.btn_spotlight)
         btn_row.addWidget(self.btn_vision)
         btn_row.addWidget(self.btn_game_mode)
         btn_row.addWidget(self.btn_ram_boost)
+
+        footer_row = QHBoxLayout()
+        footer_row.setSpacing(10)
+        footer_row.addWidget(serial_badge, alignment=Qt.AlignBottom)
+        footer_row.addStretch()
+        footer_row.addWidget(self.toggle_button)
+
+        action.addStretch()
         action.addLayout(btn_row)
-        action.addWidget(self.toggle_button)
-        action.addWidget(serial)
+        action.addLayout(footer_row)
         bottom.addLayout(action)
         return bottom
 
@@ -1256,21 +1315,11 @@ class MainWindow(QWidget):
         if not hasattr(self, "btn_game_mode"):
             return
         if active:
-            self.btn_game_mode.setText("🎮 OYUN MODU: AKTİF")
-            self.btn_game_mode.setStyleSheet(
-                "QPushButton { background-color: rgba(10, 52, 36, 235); color: #3DFFB0; "
-                "border: 1px solid #3DFFB0; padding: 6px 12px; font-family: Consolas; "
-                "font-size: 11px; font-weight: bold; letter-spacing: 1px; border-radius: 4px; }"
-                "QPushButton:hover { background-color: rgba(16, 72, 50, 245); }"
-            )
+            self.btn_game_mode.set_label("OYUN MODU", "AKTİF")
+            self.btn_game_mode.set_accent("#3DFFB0")
         else:
-            self.btn_game_mode.setText("🎮 OYUN MODU")
-            self.btn_game_mode.setStyleSheet(
-                "QPushButton { background-color: rgba(6, 22, 36, 200); color: #FFB020; "
-                "border: 1px solid #4A3810; padding: 6px 12px; font-family: Consolas; "
-                "font-size: 11px; font-weight: bold; letter-spacing: 1px; border-radius: 4px; }"
-                "QPushButton:hover { background-color: rgba(38, 28, 8, 230); border-color: #FFB020; }"
-            )
+            self.btn_game_mode.set_label("OYUN MODU", "Eco HUD")
+            self.btn_game_mode.set_accent("#FFB020")
 
     def _notify_game_mode_from_thread(self, active: bool):
         QMetaObject.invokeMethod(
@@ -1279,9 +1328,9 @@ class MainWindow(QWidget):
 
     @pyqtSlot(bool)
     def _apply_game_mode_hud(self, active: bool):
-        self._style_game_mode_button(active)
-        if hasattr(self, "_ascii_timer"):
-            self._ascii_timer.setInterval(250 if active else 33)
+        self._game_mode_active = bool(active)
+        self._style_game_mode_button(self._game_mode_active)
+        self._sync_render_cadence()
 
     def _toggle_game_mode_ui(self):
         import threading
@@ -1310,8 +1359,9 @@ class MainWindow(QWidget):
         if self._vision_worker is not None and self._vision_worker.isRunning():
             return
         self.btn_vision.setEnabled(False)
-        self.btn_vision.setText("ANALİZ EDİLİYOR...")
-        self.on_user_message("👁️ Canlı Vizyon Analizi (Ekrana Bak)")
+        self.btn_vision.set_label("ANALİZ EDİLİYOR", "Bekleyin")
+        self.btn_vision.set_accent("#FFB020")
+        self.on_user_message("Canlı Vizyon Analizi (Ekrana Bak)")
         self._set_sys_pill("THINKING")
 
         worker = VisionWorker(parent=self)
@@ -1322,7 +1372,8 @@ class MainWindow(QWidget):
 
     def _on_vision_success(self, res: str):
         self.btn_vision.setEnabled(True)
-        self.btn_vision.setText("👁️ VİZYON AI (Ekrana Bak)")
+        self.btn_vision.set_label("VİZYON AI", "Ekrana Bak")
+        self.btn_vision.set_accent("#00B4D8")
         idle = "LISTENING" if self._listening_active else "IDLE"
         self._set_sys_pill(idle)
         self.on_assistant_message(res)
@@ -1342,7 +1393,8 @@ class MainWindow(QWidget):
 
     def _on_vision_failure(self, err: str):
         self.btn_vision.setEnabled(True)
-        self.btn_vision.setText("👁️ VİZYON AI (Ekrana Bak)")
+        self.btn_vision.set_label("VİZYON AI", "Ekrana Bak")
+        self.btn_vision.set_accent("#00B4D8")
         idle = "LISTENING" if self._listening_active else "IDLE"
         self._set_sys_pill(idle)
         self.on_error_message(f"Vizyon analizi hatası: {err}")
@@ -1352,19 +1404,11 @@ class MainWindow(QWidget):
 
     def _style_arm_button(self, live: bool):
         if live:
-            color = "#FFB020"
-            text = "SES BAĞLANTISINI KES"
+            self.toggle_button.set_label("SES BAĞLANTISINI KES", "Mikrofon Aktif")
+            self.toggle_button.set_accent("#FFB020")
         else:
-            color = NEON_CYAN
-            text = "SES BAĞLANTISINI AÇ"
-        self.toggle_button.setText(text)
-        self.toggle_button.setStyleSheet(
-            f"QPushButton {{ background-color: rgba(4, 14, 24, 230); color: {color}; "
-            f"border: 1px solid {color}; padding: 10px 18px; "
-            f"font-family: Consolas; font-weight: bold; letter-spacing: 1px; }}"
-            f"QPushButton:hover {{ background-color: rgba(16, 48, 73, 230); }}"
-            f"QPushButton:pressed {{ background-color: rgba(8, 28, 44, 230); }}"
-        )
+            self.toggle_button.set_label("SES BAĞLANTISINI AÇ", "Dinlemeyi Başlat")
+            self.toggle_button.set_accent(NEON_CYAN)
 
     def _set_directive(self, text: str):
         clean = " ".join((text or "").split())
@@ -1375,18 +1419,17 @@ class MainWindow(QWidget):
     def _set_sys_pill(self, state: str):
         label, color = PILL_COPY.get(state, PILL_COPY["OFF"])
         self._dot_color = color
-        self.sys_text.setText(label)
-        self.sys_dot.setStyleSheet(f"color: {color}; font-size: 11px; background: transparent;")
+        self.sys_status_badge.set_text(label)
+        self.sys_status_badge.set_led(color, bright=True)
 
     def _blink_dot(self):
+        if not self.isVisible():
+            return
         if not self._listening_active:
-            self.sys_dot.setStyleSheet(
-                f"color: {self._dot_color}; font-size: 11px; background: transparent;"
-            )
+            self.sys_status_badge.set_led(self._dot_color, bright=True)
             return
         self._dot_on = not self._dot_on
-        color = self._dot_color if self._dot_on else "#1A3A4A"
-        self.sys_dot.setStyleSheet(f"color: {color}; font-size: 11px; background: transparent;")
+        self.sys_status_badge.set_led(self._dot_color, bright=self._dot_on)
 
     def _paint_pipeline(self, state: str):
         accents = {
@@ -1415,14 +1458,16 @@ class MainWindow(QWidget):
     def _enter_standby_ui(self):
         self._listening_active = False
         self._style_arm_button(False)
-        self.audio_value.setText("KAPALI")
+        self.audio_value.set_text("KAPALI")
+        self.audio_value.set_accent("#6d8fa3")
         self._set_directive(f"Bağlantı kapalı. Açıldığında «{self._wake_pretty}» ile uyanırım.")
-        self.status_label.setText("BEKLEMEDE")
-        self.status_detail.setText("Ses bağlantısı kapalı")
+        self.status_badge.set_text("BEKLEMEDE", "Ses bağlantısı kapalı")
+        self.status_badge.set_accent(NEON_CYAN)
         self.core_widget.set_state("OFF")
         self.waveform.set_state("IDLE")
         self._set_sys_pill("OFF")
         self._paint_pipeline("OFF")
+        self._sync_render_cadence()
         mobile_bridge.set_listening(False)
         mobile_bridge.publish_state("OFF")
 
@@ -1431,13 +1476,16 @@ class MainWindow(QWidget):
             self.voice_worker.start()
             self._listening_active = True
             self._style_arm_button(True)
-            self.audio_value.setText("AÇIK")
+            self.audio_value.set_text("AÇIK")
+            self.audio_value.set_accent("#3DFFB0")
             self._set_directive(
                 f"Dinliyorum — netçe «{self._wake_pretty}» deyin "
                 "(mikrofon açık, internet gerekli)."
             )
-            self.status_label.setText("UYANDIRMA")
-            self.status_detail.setText("Uyandırma kelimesi bekleniyor")
+            self.status_badge.set_text("UYANDIRMA", "Uyandırma kelimesi bekleniyor")
+            self.status_badge.set_accent("#7FD8FF")
+            self.core_widget.set_state("IDLE")
+            self._sync_render_cadence()
             mobile_bridge.set_listening(True)
             mobile_bridge.publish_state("IDLE")
             if self.tray_icon is not None:
@@ -1469,8 +1517,10 @@ class MainWindow(QWidget):
         self._paint_pipeline(state)
         self._set_sys_pill(state)
         title, detail = STATUS_COPY.get(state, (state, ""))
-        self.status_label.setText(title)
-        self.status_detail.setText(detail)
+        _, accent = PILL_COPY.get(state, PILL_COPY["IDLE"])
+        self.status_badge.set_text(title, detail)
+        self.status_badge.set_accent(accent)
+        self._sync_render_cadence()
         if not from_bridge:
             mobile_bridge.publish_state(state)
 
@@ -1532,6 +1582,8 @@ class MainWindow(QWidget):
         self.confirm_bridge.provide_answer(answer)
 
     def _update_stats(self):
+        if not self.isVisible():
+            return
         # interval=None: blocking yok (önceki çağrıdan bu yana ölçüm)
         self.cpu_gauge.set_value(psutil.cpu_percent(interval=None))
         self.ram_gauge.set_value(psutil.virtual_memory().percent)
@@ -1545,9 +1597,13 @@ class MainWindow(QWidget):
                 pass
 
     def _update_clock(self):
+        if not self.isVisible():
+            return
         now = datetime.datetime.now()
-        self.clock_label.setText(now.strftime("%H:%M:%S"))
-        self.date_label.setText(f"{now.day} {MONTHS_TR[now.month - 1]} {now.year}")
+        self.clock_badge.set_text(
+            now.strftime("%H:%M:%S"),
+            f"{now.day} {MONTHS_TR[now.month - 1]} {now.year}",
+        )
 
     def closeEvent(self, event):
         tunnel_manager.stop()

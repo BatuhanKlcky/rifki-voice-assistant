@@ -334,10 +334,19 @@ class WaveformWidget(QWidget):
             self._timer.setInterval(_IDLE_FPS_MS)
         else:
             self._timer.setInterval(_ACTIVE_FPS_MS)
-        if not self._timer.isActive():
+        if not getattr(self, "_paused", False) and not self._timer.isActive():
+            self._timer.start()
+
+    def set_paused(self, paused: bool):
+        self._paused = bool(paused)
+        if self._paused:
+            self._timer.stop()
+        elif not self._timer.isActive():
             self._timer.start()
 
     def _tick(self):
+        if getattr(self, "_paused", False) or not self.isVisible():
+            return
         speed = {
             "IDLE": 0.05,
             "LISTENING": 0.34,
@@ -349,6 +358,8 @@ class WaveformWidget(QWidget):
         self.update()
 
     def paintEvent(self, event):
+        if not self.isVisible():
+            return
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
         w, h = self.width(), self.height()
@@ -563,8 +574,12 @@ class AsciiBackdrop:
         self._eiris_chars = None
         self._emorph_base = None
 
-        self._frame_pixmap = None
-        self._last_render_ts = 0.0
+        self._eye_pixmap = None
+        self._eye_origin = (0.0, 0.0)
+        self._group_buf = None
+        self._last_eye_render = 0.0
+        self._eye_dirty = True
+        self._eco_mode = False
 
         now = time.perf_counter()
         self._last = now
@@ -599,7 +614,14 @@ class AsciiBackdrop:
         state = state if state in _ASCII_STATE_PARAMS else "OFF"
         if state != self._state:
             self._state = state
+            self._eye_dirty = True
             self._next_saccade = time.perf_counter()
+
+    def set_eco_mode(self, enabled: bool):
+        enabled = bool(enabled)
+        if enabled != self._eco_mode:
+            self._eco_mode = enabled
+            self._eye_dirty = True
 
     @property
     def state(self) -> str:
@@ -682,6 +704,14 @@ class AsciiBackdrop:
         iris_idx = ((eX * 0.37 + eY * 0.63).astype(np.int32)) % len(_CHARS_IRIS)
         self._eiris_chars = _CHARS_IRIS[iris_idx]
         self._emorph_base = (self._edist * 0.2).astype(np.float32)
+        erows, ecols = eX.shape
+        self._group_buf = np.zeros((erows, ecols), dtype=np.int8)
+        self._eye_origin = (c0 * self.char_w, r0 * self.char_h)
+        ew = max(1, int(math.ceil(ecols * self.char_w + 2.0)))
+        eh = max(1, int(math.ceil(erows * self.char_h + 2.0)))
+        self._eye_pixmap = QPixmap(ew, eh)
+        self._eye_pixmap.fill(Qt.transparent)
+        self._eye_dirty = True
 
         self._grid_key = key
 
@@ -737,37 +767,68 @@ class AsciiBackdrop:
         self._ensure_grid(W, H, cx, cy, scale)
 
         now = time.perf_counter()
-        if self._frame_pixmap is None or self._frame_pixmap.width() != W or self._frame_pixmap.height() != H:
-            self._frame_pixmap = QPixmap(W, H)
-
         blink = self._advance(now)
 
-        buf = QPainter(self._frame_pixmap)
-
-        # 1. Pürüzsüz 60 FPS kesintisiz arka plan akışı (<1ms)
+        # 1. Doğrudan painter üzerine kesintisiz arka plan akışı (tam ekran ara buffer yok)
         tile_w, tile_h = self._tile_w, self._tile_h
         off_x = int(self._scroll_x)
         off_y = int(self._scroll_y)
-        x = 0
-        while x < W:
+        if clip_rect is not None:
+            painter.save()
+            painter.setClipRect(clip_rect)
+            x0 = int(clip_rect.left() // tile_w) * tile_w
+            x1 = int(clip_rect.right()) + 1
+            y0 = int(clip_rect.top() // tile_h) * tile_h
+            y1 = int(clip_rect.bottom()) + 1
+        else:
+            x0, x1, y0, y1 = 0, W, 0, H
+
+        x = x0
+        while x < x1:
             dw = min(tile_w, W - x)
-            y = 0
-            while y < H:
+            if dw <= 0:
+                break
+            y = y0
+            while y < y1:
                 dh = min(tile_h, H - y)
-                buf.drawPixmap(x, y, self._stream_tile, off_x, off_y, dw, dh)
+                if dh <= 0:
+                    break
+                painter.drawPixmap(x, y, self._stream_tile, off_x, off_y, dw, dh)
                 y += dh
             x += dw
 
-        # 2. Göz ve konuşma morflarını çiz
-        self._render_eye(buf, cx, cy, scale, blink)
-        buf.end()
-
         if clip_rect is not None:
-            painter.drawPixmap(clip_rect, self._frame_pixmap, clip_rect)
-        else:
-            painter.drawPixmap(0, 0, self._frame_pixmap)
+            painter.restore()
 
-    def _render_eye(self, painter: QPainter, cx: float, cy: float, scale: float, blink: float):
+        # 2. Göz katmanını yalnızca aralığı dolduğunda veya durum değiştiğinde yeniden çiz
+        if self._eco_mode:
+            eye_interval = 0.20
+        elif self._state in ("OFF", "IDLE"):
+            eye_interval = 0.065
+        else:
+            eye_interval = 0.033
+
+        if self._eye_dirty or (now - self._last_eye_render) >= eye_interval:
+            self._eye_pixmap.fill(Qt.transparent)
+            ep = QPainter(self._eye_pixmap)
+            self._render_eye(ep, cx, cy, scale, blink, local_origin=self._eye_origin)
+            ep.end()
+            self._last_eye_render = now
+            self._eye_dirty = False
+
+        ox, oy = self._eye_origin
+        if self._eye_pixmap is not None:
+            painter.drawPixmap(int(ox), int(oy), self._eye_pixmap)
+
+    def _render_eye(
+        self,
+        painter: QPainter,
+        cx: float,
+        cy: float,
+        scale: float,
+        blink: float,
+        local_origin=(0.0, 0.0),
+    ):
         eX, eY = self._eX, self._eY
         edx, edy = self._edx, self._edy
         edist, eangle = self._edist, self._eangle
@@ -866,7 +927,8 @@ class AsciiBackdrop:
             char_matrix = np.where(is_morph_core, "*", char_matrix)
 
         # Gruplar: 0=bg, 1=sclera, 2=iris, 3=glint, 4=pupil, 5=lash, 6=crease, 7=morph_shape, 8=morph_core
-        group_matrix = np.zeros((erows, ecols), dtype=np.int8)
+        group_matrix = self._group_buf
+        group_matrix.fill(0)
         group_matrix[inside_sclera] = 1
         group_matrix[inside_iris] = 2
         group_matrix[inside_pupil] = 4
@@ -880,6 +942,7 @@ class AsciiBackdrop:
         char_w = self.char_w
         char_h = self.char_h
         ascent = self.ascent
+        ox, oy = local_origin
 
         # Göz bölgesindeki karakter hücrelerini arka plandan temizle
         for r in range(r_min, r_max):
@@ -889,8 +952,8 @@ class AsciiBackdrop:
                 c_end = int(nz[-1]) + 1
                 painter.fillRect(
                     QRectF(
-                        (c0_off + c_start) * char_w,
-                        (r0_off + r) * char_h,
+                        (c0_off + c_start) * char_w - ox,
+                        (r0_off + r) * char_h - oy,
                         (c_end - c_start) * char_w,
                         char_h + 1.0,
                     ),
@@ -927,7 +990,7 @@ class AsciiBackdrop:
                     w = c1 - c0
                     arr = np.ascontiguousarray(sub_ch if sub_mask.all() else np.where(sub_mask, sub_ch, " "))
                     line = arr.view(f"<U{w}")[0]
-                    painter.drawText(QPointF((c0_off + c0) * char_w, (r0_off + r) * char_h + ascent), line)
+                    painter.drawText(QPointF((c0_off + c0) * char_w - ox, (r0_off + r) * char_h + ascent - oy), line)
 
         painter.restore()
 
