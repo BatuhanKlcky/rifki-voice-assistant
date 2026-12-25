@@ -1,11 +1,8 @@
-; RIFKI Windows Setup — OmniRoute bilgilendirme + .env formu
+; RIFKI Windows Setup — Google Gemini API .env formu
 #define MyAppName "RIFKI"
-#define MyAppVersion "2.7.2"
+#define MyAppVersion "2.8.0"
 #define MyAppPublisher "RIFKI"
 #define MyAppExeName "RIFKI.exe"
-; Resmi Windows kurulum: OmniRoute.Setup.3.8.51.exe (~555 MB)
-#define OmniDownloadURL "https://github.com/diegosouzapw/OmniRoute/releases/tag/v3.8.51"
-#define OmniSetupURL "https://github.com/diegosouzapw/OmniRoute/releases/download/v3.8.51/OmniRoute.Setup.3.8.51.exe"
 
 
 [Setup]
@@ -26,7 +23,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 SetupLogging=yes
 UninstallDisplayIcon={app}\{#MyAppExeName}
 SetupIconFile=..\assets\rifki.ico
-VersionInfoVersion=2.7.2.0
+VersionInfoVersion=2.8.0.0
 VersionInfoProductName=RIFKI
 
 [Languages]
@@ -41,16 +38,8 @@ Name: "desktopicon"; Description: "Masaüstü kısayolu oluştur"; GroupDescript
 Source: "..\dist\RIFKI\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: ".env,logs\*,*.log"
 ; Masaüstü / Start menü ikonu için ayrı .ico
 Source: "..\assets\rifki.ico"; DestDir: "{app}"; Flags: ignoreversion
-; OmniRoute payload (varsa)
-Source: "payload\omniroute\*"; DestDir: "{app}\omniroute"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
-; Kurulum yardımcıları (kurulum + gecici cikarma)
+; Kurulum yardımcısı
 Source: "scripts\write_env.ps1"; DestDir: "{app}\installer"; Flags: ignoreversion
-Source: "scripts\check_omniroute.ps1"; DestDir: "{app}\installer"; Flags: ignoreversion
-Source: "scripts\start_omniroute.ps1"; DestDir: "{app}\installer"; Flags: ignoreversion
-Source: "pages\omniroute_info.txt"; DestDir: "{app}\installer"; Flags: ignoreversion
-; Wizard sirasinda {src} yok — gecici klasore cikar
-Source: "scripts\check_omniroute.ps1"; Flags: dontcopy
-Source: "pages\omniroute_info.txt"; Flags: dontcopy
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\rifki.ico"
@@ -58,160 +47,32 @@ Name: "{group}\RIFKI kaldır"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\rifki.ico"; Tasks: desktopicon
 
 [Run]
-Filename: "powershell.exe"; \
-  Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\installer\start_omniroute.ps1"" -OmniDir ""{app}\omniroute"""; \
-  StatusMsg: "OmniRoute başlatılıyor (varsa)..."; Flags: runhidden waituntilterminated skipifdoesntexist
 Filename: "{app}\{#MyAppExeName}"; Description: "RIFKI'yi şimdi aç"; Flags: nowait postinstall skipifsilent
 
 [Code]
 var
-  InfoPage: TOutputMsgMemoWizardPage;
-  StatusPage: TWizardPage;
-  StatusLabel: TNewStaticText;
-  CheckBtn: TNewButton;
-  OpenLinkBtn: TNewButton;
   SettingsPage: TInputQueryWizardPage;
-  OmniOk: Boolean;
-
-function HasOmniPayload: Boolean;
-begin
-  Result := DirExists(ExpandConstant('{src}\payload\omniroute')) and
-    (not FileExists(ExpandConstant('{src}\payload\omniroute\README.md')) or
-     FileExists(ExpandConstant('{src}\payload\omniroute\OmniRoute.exe')) or
-     FileExists(ExpandConstant('{src}\payload\omniroute\omniroute.exe')));
-  { Daha genis: herhangi bir exe var mi }
-  if not Result then
-    Result := FileExists(ExpandConstant('{src}\payload\omniroute\OmniRoute.exe'));
-end;
-
-function CheckOmniRunning: Boolean;
-var
-  ResultCode: Integer;
-  ScriptPath: String;
-begin
-  // Setup.exe runtime: scripts come from dontcopy into tmp
-  Result := False;
-  ExtractTemporaryFile('check_omniroute.ps1');
-  ScriptPath := ExpandConstant('{tmp}\check_omniroute.ps1');
-  if FileExists(ScriptPath) then
-  begin
-    if Exec('powershell.exe',
-      '-NoProfile -ExecutionPolicy Bypass -File "' + ScriptPath + '"',
-      '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
-      Result := (ResultCode = 0);
-  end;
-end;
-
-
-
-
-procedure RefreshStatus;
-begin
-  OmniOk := CheckOmniRunning;
-  if OmniOk then
-    StatusLabel.Caption :=
-      'Durum: OmniRoute CALISIYOR (127.0.0.1:20128).'#13#10 +
-      '«Sonraki» ile devam edin.'
-  else
-    StatusLabel.Caption :=
-      'Durum: OmniRoute KAPALI (127.0.0.1:20128).'#13#10#13#10 +
-      'OmniRoute penceresi acik olsa bile port 20128 dinlemiyorsa'#13#10 +
-      'burada KAPALI gorunur. OmniRoute''u tamamen acip bekleyin,'#13#10 +
-      'sonra «Tekrar kontrol et»e basin.'#13#10#13#10 +
-      'Yoksa «OmniRoute indir (v3.8.51)» ile kurun.'#13#10 +
-      'RIFKI kurulumu yine de «Sonraki» ile tamamlanabilir.';
-end;
-
-
-
-procedure CheckBtnClick(Sender: TObject);
-begin
-  RefreshStatus;
-end;
-
-procedure OpenLinkBtnClick(Sender: TObject);
-var
-  Err: Integer;
-begin
-  { Once Windows Setup exe indir; sayfa yedek }
-  if not ShellExec('open', '{#OmniSetupURL}', '', '', SW_SHOWNORMAL, ewNoWait, Err) then
-    ShellExec('open', '{#OmniDownloadURL}', '', '', SW_SHOWNORMAL, ewNoWait, Err);
-end;
-
 
 procedure InitializeWizard;
 begin
-  // OmniRoute bilgi: metin dogrudan scriptte (encoding bozuklugu yok)
-  InfoPage := CreateOutputMsgMemoPage(wpWelcome,
-    'OmniRoute nedir?',
-    'RIFKI yapay zeka icin OmniRoute kullanir',
-    'Lutfen okuyun, sonra Sonraki''ye basin.',
-    '');
-  InfoPage.RichEditViewer.RTFText :=
-    'OmniRoute nedir?'#13#10#13#10 +
-    'RIFKI''nin beyni OmniRoute adli yerel bir yapay zeka koprusudur.'#13#10 +
-    'Bilgisayarinizda 127.0.0.1:20128 adresinde calisir. RIFKI komutlari'#13#10 +
-    'anlamak ve yanit uretmek icin bu servise baglanir.'#13#10#13#10 +
-    'Neden gerekli?'#13#10 +
-    '- Sesli / mobil komutlar OmniRoute uzerinden modele gider.'#13#10 +
-    '- OmniRoute kapalysa RIFKI acilir ama cevap veremez.'#13#10#13#10 +
-    'Nereden indirilir? (Windows)'#13#10 +
-    'https://github.com/diegosouzapw/OmniRoute/releases/tag/v3.8.51'#13#10 +
-    'Dosya: OmniRoute.Setup.3.8.51.exe'#13#10#13#10 +
-    'Kurulumda ne yapacaksiniz?'#13#10 +
-    '1) OmniRoute''un calisip calismadigi kontrol edilir.'#13#10 +
-    '2) Yoksa "OmniRoute indir" ile v3.8.51 Setup indirilir; kurup acin.'#13#10 +
-    '3) API anahtarinizi forma yapistirirsiniz - .env otomatik yazilir.'#13#10 +
-    '   Elle TXT duzenlemeniz gerekmez.'#13#10#13#10 +
-    'Varsayilan model: antigravity/gemini-2.5-flash';
-
-  { --- Durum / kontrol --- }
-  StatusPage := CreateCustomPage(InfoPage.ID,
-    'OmniRoute durumu',
-    'Yerel servis kontrolü (port 20128)');
-  StatusLabel := TNewStaticText.Create(StatusPage);
-  StatusLabel.Parent := StatusPage.Surface;
-  StatusLabel.Left := ScaleX(0);
-  StatusLabel.Top := ScaleY(0);
-  StatusLabel.Width := StatusPage.SurfaceWidth;
-  StatusLabel.Height := ScaleY(140);
-  StatusLabel.WordWrap := True;
-  StatusLabel.AutoSize := False;
-
-  CheckBtn := TNewButton.Create(StatusPage);
-  CheckBtn.Parent := StatusPage.Surface;
-  CheckBtn.Left := ScaleX(0);
-  CheckBtn.Top := ScaleY(150);
-  CheckBtn.Width := ScaleX(160);
-  CheckBtn.Caption := 'Tekrar kontrol et';
-  CheckBtn.OnClick := @CheckBtnClick;
-
-  OpenLinkBtn := TNewButton.Create(StatusPage);
-  OpenLinkBtn.Parent := StatusPage.Surface;
-  OpenLinkBtn.Left := ScaleX(170);
-  OpenLinkBtn.Top := ScaleY(150);
-  OpenLinkBtn.Width := ScaleX(180);
-  OpenLinkBtn.Caption := 'OmniRoute indir (v3.8.51)';
-  OpenLinkBtn.OnClick := @OpenLinkBtnClick;
-
-
-  RefreshStatus;
-
-  { --- API anahtarı / model --- }
-  SettingsPage := CreateInputQueryPage(StatusPage.ID,
-    'Yapay zekâ ayarları',
-    'OmniRoute API anahtarı',
-    'Anahtarı yapıştırın. .env dosyası kurulumda otomatik yazılır (TXT düzenlemeniz gerekmez).');
-  SettingsPage.Add('OMNIROUTE_API_KEY:', False);
+  { --- Google Gemini API anahtarı / model --- }
+  SettingsPage := CreateInputQueryPage(wpWelcome,
+    'Google Gemini API Ayarları',
+    'RIFKI doğrudan Google Gemini API ile çalışır',
+    'Ücretsiz API anahtarınızı https://aistudio.google.com/apikey adresinden alıp yapıştırın. .env dosyası otomatik yazılır.');
+  SettingsPage.Add('GEMINI_API_KEY:', False);
   SettingsPage.Add('Model (varsayılan önerilir):', False);
-  SettingsPage.Values[1] := 'antigravity/gemini-2.5-flash';
+  SettingsPage.Values[1] := 'gemini-3.8-flash';
 end;
 
 function EnvAlreadyConfigured: Boolean;
 var
-  Dir: String;
+  Dir, EnvFile: String;
+  Lines: TArrayOfString;
+  I: Integer;
+  Line, Val: String;
 begin
-  { app sabiti wizardda henuz hazir olmayabilir; DirEdit kullan }
+  Result := False;
   try
     Dir := WizardForm.DirEdit.Text;
   except
@@ -219,13 +80,31 @@ begin
   end;
   if Trim(Dir) = '' then
     Dir := ExpandConstant('{autopf}\RIFKI');
-  Result := FileExists(AddBackslash(Dir) + '.env');
+  EnvFile := AddBackslash(Dir) + '.env';
+  if not FileExists(EnvFile) then
+    Exit;
+  if LoadStringsFromFile(EnvFile, Lines) then
+  begin
+    for I := 0 to GetArrayLength(Lines) - 1 do
+    begin
+      Line := Trim(Lines[I]);
+      if Pos('GEMINI_API_KEY=', Line) = 1 then
+      begin
+        Val := Trim(Copy(Line, Length('GEMINI_API_KEY=') + 1, Length(Line)));
+        if (Val <> '') and (Pos('AIzaSyXXXX', Val) <> 1) then
+        begin
+          Result := True;
+          Exit;
+        end;
+      end;
+    end;
+  end;
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   Result := False;
-  { Güncellemede kayıtlı .env varsa anahtar sayfasını atla }
+  { Güncellemede geçerli GEMINI_API_KEY varsa anahtar sayfasını atla }
   if Assigned(SettingsPage) and (PageID = SettingsPage.ID) and EnvAlreadyConfigured then
     Result := True;
 end;
@@ -235,10 +114,10 @@ begin
   Result := True;
   if CurPageID = SettingsPage.ID then
   begin
-    { İlk kurulumda anahtar zorunlu; güncellemede mevcut .env varsa boş geçilebilir }
+    { İlk kurulumda anahtar zorunlu; güncellemede geçerli GEMINI_API_KEY varsa boş geçilebilir }
     if (Trim(SettingsPage.Values[0]) = '') and (not EnvAlreadyConfigured) then
     begin
-      MsgBox('OmniRoute API anahtarı boş olamaz. OmniRoute panelinizdeki anahtarı yapıştırın.',
+      MsgBox('Gemini API anahtarı boş olamaz. https://aistudio.google.com/apikey adresinden aldığınız anahtarı yapıştırın.',
         mbError, MB_OK);
       Result := False;
     end;
@@ -261,7 +140,7 @@ begin
       Model := SettingsPage.Values[1];
     end;
     if Trim(Model) = '' then
-      Model := 'antigravity/gemini-2.5-flash';
+      Model := 'gemini-3.8-flash';
     Ps :=
       '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\installer\write_env.ps1') + '"' +
       ' -AppDir "' + ExpandConstant('{app}') + '"' +

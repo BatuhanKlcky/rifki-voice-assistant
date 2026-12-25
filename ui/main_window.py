@@ -33,7 +33,7 @@ from core.ai import rifki_brain
 from core.logger import get_logger
 from core.updater import ReleaseInfo, check_for_update, download_setup, launch_installer
 from core.version import APP_VERSION
-from ui.first_run import maybe_show_first_run
+from ui.first_run import maybe_show_first_run, open_api_settings_dialog
 from ui.mobile_pairing import MobilePairingWindow
 from ui.spotlight import SpotlightWindow
 from ui.hotkey_manager import GlobalHotkeyManager
@@ -520,6 +520,8 @@ class MainWindow(QWidget):
         quit_action.triggered.connect(self._quit_app)
         mobile_action = QAction("Mobil bağlantı", self)
         mobile_action.triggered.connect(self._open_mobile_pairing)
+        api_settings_action = QAction("Gemini API Ayarları", self)
+        api_settings_action.triggered.connect(lambda: open_api_settings_dialog(self))
         self._update_action = QAction("Güncellemeleri kontrol et", self)
         self._update_action.triggered.connect(self._manual_update_check)
         menu.addAction(show_action)
@@ -528,6 +530,7 @@ class MainWindow(QWidget):
         spotlight_action.triggered.connect(self.toggle_spotlight)
         menu.addAction(spotlight_action)
         menu.addAction(mobile_action)
+        menu.addAction(api_settings_action)
         menu.addSeparator()
         menu.addAction(self._update_action)
         menu.addSeparator()
@@ -694,7 +697,7 @@ class MainWindow(QWidget):
                 QSystemTrayIcon.Information,
                 8000,
             )
-        # OmniRoute kapalı veya anahtar yoksa kurulum formu (TXT yok).
+        # GEMINI_API_KEY yoksa kurulum formu (TXT yok).
         maybe_show_first_run(self)
         box = QMessageBox(self)
         box.setWindowTitle("RIFKI")
@@ -832,7 +835,7 @@ class MainWindow(QWidget):
                     Q_ARG(str, state),
                 )
 
-            # AI'sız kısa yollar (OmniRoute kapalıysa da çalışır)
+            # AI'sız kısa yollar (Gemini API anahtarı yoksa da çalışır)
             folded = (text or "").casefold()
             if any(k in folded for k in ("ekran görüntüsü", "ekran goruntusu", "screenshot", "ekranı al", "ekrani al")):
                 try:

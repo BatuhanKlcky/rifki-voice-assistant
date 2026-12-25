@@ -1,8 +1,7 @@
-param(
+﻿param(
     [Parameter(Mandatory = $true)][string]$AppDir,
     [string]$ApiKey = "",
-    [string]$Model = "",
-    [string]$Url = ""
+    [string]$Model = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -35,9 +34,11 @@ function Set-OrKeep([string]$key, [string]$newVal, [string]$fallback) {
     return $fallback
 }
 
-$api = Set-OrKeep "OMNIROUTE_API_KEY" $ApiKey ""
-$model = Set-OrKeep "OMNIROUTE_MODEL" $Model "antigravity/gemini-2.5-flash"
-$url = Set-OrKeep "OMNIROUTE_URL" $Url "http://127.0.0.1:20128/v1/chat/completions"
+$api = Set-OrKeep "GEMINI_API_KEY" $ApiKey ""
+$model = Set-OrKeep "GEMINI_MODEL" $Model "gemini-3.8-flash"
+if ($Model.Trim() -eq "" -and $model -eq "gemini-2.5-flash") {
+    $model = "gemini-3.8-flash"
+}
 
 # Boş anahtarla yazma = güncelleme / sessiz kurulumda mevcut .env'i koru
 if ($api -eq "") {
@@ -49,16 +50,11 @@ if ($api -eq "") {
     exit 0
 }
 
-if ($url -match '://localhost([:/]|$)') {
-    $url = $url -replace '://localhost', '://127.0.0.1'
-}
-
 # Diğer anahtarları koru (özellikle MOBILE_BRIDGE_TOKEN)
 $defaults = [ordered]@{
-    "OMNIROUTE_API_KEY"     = $api
-    "OMNIROUTE_MODEL"       = $model
-    "OMNIROUTE_URL"         = $url
-    # ASCII: Türkçe karakter .env encoding bozulmasın (rÄ±fkÄ± hatası)
+    "GEMINI_API_KEY"        = $api
+    "GEMINI_MODEL"          = $model
+    # ASCII: Türkçe karakter .env encoding bozulmasın
     "WAKE_WORD"             = (Set-OrKeep "WAKE_WORD" "" "rifki")
     "WAKE_WORD_LANGUAGE"    = (Set-OrKeep "WAKE_WORD_LANGUAGE" "" "tr-TR")
     "STT_LANGUAGE"          = (Set-OrKeep "STT_LANGUAGE" "" "tr-TR")
@@ -69,11 +65,12 @@ $defaults = [ordered]@{
     "MOBILE_BRIDGE_HOST"    = (Set-OrKeep "MOBILE_BRIDGE_HOST" "" "0.0.0.0")
     "MOBILE_BRIDGE_PORT"    = (Set-OrKeep "MOBILE_BRIDGE_PORT" "" "8765")
     "MOBILE_BRIDGE_TOKEN"   = (Set-OrKeep "MOBILE_BRIDGE_TOKEN" "" "")
-    "RIFKI_AUTO_UPDATE"    = (Set-OrKeep "RIFKI_AUTO_UPDATE" "" "true")
+    "RIFKI_AUTO_UPDATE"     = (Set-OrKeep "RIFKI_AUTO_UPDATE" "" "true")
 }
 
-# Mevcut ama defaults'ta olmayan anahtarları da tut
+# Mevcut ama defaults'ta olmayan anahtarları da tut (eski OMNIROUTE_* hariç)
 foreach ($k in $existing.Keys) {
+    if ($k -like "OMNIROUTE_*") { continue }
     if (-not $defaults.Contains($k)) {
         $defaults[$k] = $existing[$k]
     }

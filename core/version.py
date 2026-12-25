@@ -5,7 +5,7 @@ Tek kaynak sürüm numarası. Installer (rifki.iss) ile senkron tutulmalı.
 """
 
 APP_NAME = "RIFKI"
-APP_VERSION = "2.7.2"
+APP_VERSION = "2.8.0"
 
 # GitHub Releases: Setup asset adı RIFKI-Setup-{version}.exe
 GITHUB_OWNER = "BatuhanKlcky"
