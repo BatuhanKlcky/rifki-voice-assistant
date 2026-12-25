@@ -27,7 +27,7 @@ from ui.animations import (
     AsciiBackdrop, AsciiEyeAnchor,
 )
 from ui.ui_3d import (
-    Icon3DButton, Badge3DPlaque, Panel3D, Step3DCard, OrbGauge3D,
+    Icon3DButton, Badge3DPlaque, Panel3D, InfoCard3D, Step3DCard, OrbGauge3D,
 )
 from bridge.pairing import ensure_bridge_token, tunnel_manager
 from bridge.service import mobile_bridge
@@ -76,51 +76,78 @@ MONTHS_TR = (
 VOICE_WORKER_STACK_SIZE = 16 * 1024 * 1024  # 16 MB
 
 APP_QSS = """
-QMessageBox { background-color: #071018; }
-QMessageBox QLabel { color: #e7f7ff; font-family: Consolas; font-size: 13px; }
+QMessageBox {
+    background-color: #0A1320;
+    border: 1px solid rgba(255, 255, 255, 38);
+    border-radius: 12px;
+}
+QMessageBox QLabel {
+    color: #E7F4FC;
+    font-family: 'Segoe UI';
+    font-size: 13px;
+}
 QMessageBox QPushButton {
-    background-color: #071018;
-    color: #3DF0FF;
-    border: 1px solid #3DF0FF;
-    border-radius: 0px;
+    background-color: rgba(16, 32, 48, 220);
+    color: #E7F4FC;
+    border: 1px solid rgba(61, 240, 255, 110);
+    border-radius: 8px;
     padding: 6px 16px;
-    font-family: Consolas;
-    font-weight: bold;
+    font-family: 'Segoe UI';
+    font-weight: 600;
     min-width: 88px;
 }
-QMessageBox QPushButton:hover { background-color: #103049; }
-QMenu {
-    background-color: #071018;
-    color: #e7f7ff;
-    border: 1px solid rgba(61, 240, 255, 160);
-    font-family: Consolas;
-    padding: 4px;
+QMessageBox QPushButton:hover {
+    background-color: rgba(24, 52, 76, 235);
+    border-color: #3DF0FF;
 }
-QMenu::item { padding: 6px 22px; }
-QMenu::item:selected { background-color: #103049; }
+QMenu {
+    background-color: #0A1320;
+    color: #E7F4FC;
+    border: 1px solid rgba(255, 255, 255, 42);
+    border-radius: 10px;
+    font-family: 'Segoe UI';
+    font-size: 12px;
+    padding: 6px;
+}
+QMenu::item {
+    padding: 7px 20px;
+    border-radius: 6px;
+}
+QMenu::item:selected {
+    background-color: rgba(61, 240, 255, 48);
+    color: #FFFFFF;
+}
+QMenu::separator {
+    height: 1px;
+    background: rgba(255, 255, 255, 22);
+    margin: 4px 10px;
+}
 QToolTip {
-    background-color: #071018;
-    color: #e7f7ff;
-    border: 1px solid #3DF0FF;
-    font-family: Consolas;
+    background-color: #0A1320;
+    color: #E7F4FC;
+    border: 1px solid rgba(255, 255, 255, 48);
+    border-radius: 8px;
+    font-family: 'Segoe UI';
+    font-size: 11px;
+    padding: 4px 8px;
 }
 """
 
 STATUS_COPY = {
-    "IDLE": ("UYANDIRMA", "Uyandırma kelimesi bekleniyor"),
-    "LISTENING": ("DİNLİYOR", "Komut alınıyor"),
-    "THINKING": ("ANALİZ", "İstek yorumlanıyor"),
-    "PROCESSING": ("İŞLEM", "Araç çalıştırılıyor"),
-    "SPEAKING": ("KONUŞUYOR", "Sesli yanıt veriliyor"),
+    "IDLE": ("Uyandırma", "Uyandırma kelimesi bekleniyor"),
+    "LISTENING": ("Dinliyor", "Komut alınıyor"),
+    "THINKING": ("Analiz", "İstek yorumlanıyor"),
+    "PROCESSING": ("İşlem", "Araç çalıştırılıyor"),
+    "SPEAKING": ("Konuşuyor", "Sesli yanıt veriliyor"),
 }
 
 PILL_COPY = {
-    "OFF": ("SİSTEM  KAPALI", "#6d8fa3"),
-    "IDLE": ("SİSTEM  DİNLEMEDE", "#7FD8FF"),
-    "LISTENING": ("SİSTEM  SİNYAL", "#3DFFB0"),
-    "THINKING": ("SİSTEM  ANALİZ", "#FFB020"),
-    "PROCESSING": ("SİSTEM  İŞLEM", "#FF8A3D"),
-    "SPEAKING": ("SİSTEM  YAYIN", "#3DF0FF"),
+    "OFF": ("Sistem Kapalı", "#7B98AC"),
+    "IDLE": ("Sistem Dinlemede", "#7FD8FF"),
+    "LISTENING": ("Sinyal Algılandı", "#3DFFB0"),
+    "THINKING": ("Analiz Ediliyor", "#FFB020"),
+    "PROCESSING": ("İşlem Sürüyor", "#FF8A3D"),
+    "SPEAKING": ("Yanıt Veriliyor", "#3DF0FF"),
 }
 
 
@@ -1062,30 +1089,31 @@ class MainWindow(QWidget):
 
         self.brand_badge = Badge3DPlaque(
             "RIFKI",
-            "NEURAL VOICE SYSTEM",
+            "Sesli Yapay Zekâ",
             accent=NEON_CYAN,
-            title_pt=16,
-            sub_pt=7,
+            title_pt=13,
+            sub_pt=8,
+            icon_pixmap=_build_tray_icon_pixmap(),
             align=Qt.AlignLeft,
-            radius=12.0,
-            depth=3.5,
-            pad_x=16,
-            pad_y=5,
+            radius=16.0,
+            depth=2.0,
+            pad_x=14,
+            pad_y=6,
         )
         top_bar.addWidget(self.brand_badge)
 
         top_bar.addStretch()
 
         self.sys_status_badge = Badge3DPlaque(
-            "SİSTEM  KAPALI",
+            "Sistem Kapalı",
             accent="#6d8fa3",
             title_pt=9,
             show_led=True,
             align=Qt.AlignLeft,
-            radius=14.0,
-            depth=3.0,
-            pad_x=16,
-            pad_y=6,
+            radius=18.0,
+            depth=2.0,
+            pad_x=18,
+            pad_y=7,
         )
         top_bar.addWidget(self.sys_status_badge)
 
@@ -1095,65 +1123,84 @@ class MainWindow(QWidget):
             "00:00:00",
             "",
             accent=NEON_CYAN,
-            title_pt=14,
+            title_pt=13,
             sub_pt=8,
+            mono_title=True,
             align=Qt.AlignRight,
-            radius=12.0,
-            depth=3.5,
-            pad_x=14,
-            pad_y=4,
+            radius=15.0,
+            depth=2.0,
+            pad_x=16,
+            pad_y=5,
         )
         self.clock_badge.setMinimumWidth(148)
         top_bar.addWidget(self.clock_badge)
 
-        top_bar.addWidget(self._window_button("minimize", NEON_CYAN, self.hide, "Tepsiye küçült"))
+        top_bar.addWidget(self._window_button("qr", "#3DF0FF", self._open_mobile_pairing, "Mobil Bağlantı (QR)"))
+        top_bar.addWidget(self._window_button("settings", "#7FD8FF", lambda: open_api_settings_dialog(self), "Gemini API Ayarları"))
+        top_bar.addWidget(self._window_button("minimize", "#9AD8F0", self.hide, "Tepsiye küçült"))
         top_bar.addWidget(self._window_button("close", "#FF6B6B", self._quit_app, "Çıkış"))
         return top_bar
 
     def _build_left_panel(self):
-        panel = Panel3D("01  /  SİNYAL HATTI")
-        panel.setFixedWidth(368)
+        panel = Panel3D("Sinyal Hattı")
+        panel.setFixedWidth(340)
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(16, 46, 16, 18)
+        layout.setContentsMargins(16, 52, 16, 16)
         layout.setSpacing(8)
 
         self._steps = [
-            Step3DCard("01", "DİNLEME"),
-            Step3DCard("02", "ANALİZ"),
-            Step3DCard("03", "ÜRETİM"),
-            Step3DCard("04", "SES ÇIKIŞI"),
+            Step3DCard("01", "Dinleme"),
+            Step3DCard("02", "Analiz"),
+            Step3DCard("03", "Üretim"),
+            Step3DCard("04", "Ses Çıkışı"),
         ]
         for step in self._steps:
             layout.addWidget(step)
 
-        layout.addSpacing(6)
-        layout.addWidget(self._section_label("SON İLETİ"), alignment=Qt.AlignLeft)
+        layout.addSpacing(8)
+        msg_card = QFrame()
+        msg_card.setStyleSheet(
+            "QFrame { background: rgba(6, 14, 24, 128); "
+            "border: 1px solid rgba(255, 255, 255, 36); border-radius: 12px; }"
+        )
+        ml = QVBoxLayout(msg_card)
+        ml.setContentsMargins(14, 10, 14, 12)
+        ml.setSpacing(6)
+        msg_hdr = QLabel("SON İLETİ")
+        msg_hdr.setStyleSheet(
+            "color: rgba(135, 198, 224, 215); font-family: 'Segoe UI'; "
+            "font-size: 8pt; font-weight: 600; background: transparent; border: none;"
+        )
         self.ai_status_desc = QLabel(
             f"Bağlantı kapalı. Açıldığında «{self._wake_pretty}» ile uyanırım."
         )
         self.ai_status_desc.setWordWrap(True)
         self.ai_status_desc.setTextFormat(Qt.PlainText)
-        self.ai_status_desc.setMinimumHeight(74)
+        self.ai_status_desc.setMinimumHeight(56)
         self.ai_status_desc.setStyleSheet(
-            "color: #E7F7FF; font-family: Consolas; font-size: 11px; "
-            "background: rgba(6, 24, 42, 128); padding: 10px; "
-            "border: 1px solid rgba(165, 238, 255, 115); "
-            "border-left: 3px solid rgba(61, 240, 255, 220); border-radius: 10px;"
+            "color: #E7F4FC; font-family: 'Segoe UI'; font-size: 10pt; "
+            "background: transparent; border: none;"
         )
-        layout.addWidget(self.ai_status_desc)
+        ml.addWidget(msg_hdr)
+        ml.addWidget(self.ai_status_desc)
+        layout.addWidget(msg_card)
 
         layout.addStretch()
-        layout.addWidget(self._section_label("ALT SİSTEMLER"), alignment=Qt.AlignLeft)
 
-        engine = {"piper": "PIPER", "edge": "EDGE", "gtts": "GTTS", "pyttsx3": "SAPI"}.get(
-            settings.TTS_ENGINE, settings.TTS_ENGINE.upper()
+        engine = {"piper": "Piper", "edge": "Edge", "gtts": "gTTS", "pyttsx3": "SAPI"}.get(
+            settings.TTS_ENGINE, settings.TTS_ENGINE.title()
         )
-        audio_row, self.audio_value = self._meta_row("SES BAĞLANTISI", "KAPALI")
-        tts_row, _tts_value = self._meta_row("SES MOTORU", engine)
-        wake_row, _wake_value = self._meta_row("UYANDIRMA", self._wake_pretty.upper())
-        lang_row, _lang_value = self._meta_row("KANAL", settings.STT_LANGUAGE.upper())
-        for row in (audio_row, tts_row, wake_row, lang_row):
-            layout.addLayout(row)
+        self.subsystems_card = InfoCard3D(
+            "Alt Sistemler",
+            rows=[
+                ("Ses Bağlantısı", "Kapalı"),
+                ("Ses Motoru", engine),
+                ("Uyandırma", self._wake_pretty),
+                ("Kanal", settings.STT_LANGUAGE.upper()),
+            ],
+        )
+        self.subsystems_card.set_row_value("Ses Bağlantısı", "Kapalı", "#8BA8BC")
+        layout.addWidget(self.subsystems_card)
         return panel
 
     def _build_center(self):
@@ -1165,87 +1212,80 @@ class MainWindow(QWidget):
         self._center_host = host
         center = QVBoxLayout(host)
         center.setContentsMargins(0, 0, 0, 0)
-        center.setSpacing(6)
+        center.setSpacing(10)
         center.addStretch(1)
-
-        self.eye_kicker_badge = Badge3DPlaque(
-            "SİBERNETİK GÖZ",
-            accent=NEON_CYAN,
-            title_pt=8,
-            radius=11.0,
-            depth=2.5,
-            pad_x=16,
-            pad_y=4,
-        )
-        center.addWidget(self.eye_kicker_badge, alignment=Qt.AlignHCenter)
 
         self._eye_anchor = AsciiEyeAnchor(self.ascii_backdrop)
         self.core_widget = self._eye_anchor
         center.addWidget(self._eye_anchor, alignment=Qt.AlignHCenter)
 
-        center.addSpacing(8)
+        center.addSpacing(12)
         self.status_badge = Badge3DPlaque(
-            "BEKLEMEDE",
+            "Beklemede",
             "Ses bağlantısı kapalı",
             accent=NEON_CYAN,
-            title_pt=14,
+            title_pt=13,
             sub_pt=9,
-            radius=14.0,
-            depth=3.5,
-            pad_x=22,
-            pad_y=6,
+            radius=20.0,
+            depth=2.5,
+            pad_x=28,
+            pad_y=7,
         )
-        self.status_badge.setMinimumWidth(290)
+        self.status_badge.setMinimumWidth(260)
         center.addWidget(self.status_badge, alignment=Qt.AlignHCenter)
 
         self.waveform = WaveformWidget()
-        self.waveform.setFixedSize(400, 56)
-        center.addSpacing(6)
+        self.waveform.setFixedSize(360, 48)
+        center.addSpacing(4)
         center.addWidget(self.waveform, alignment=Qt.AlignHCenter)
         center.addStretch(1)
         return host
 
     def _build_right_panel(self):
-        panel = Panel3D("02  /  İLETİŞİM KAYDI")
-        panel.setFixedWidth(420)
+        panel = Panel3D("İletişim Kaydı")
+        panel.setFixedWidth(380)
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(16, 46, 16, 18)
-        layout.setSpacing(8)
+        layout.setContentsMargins(16, 52, 16, 16)
+        layout.setSpacing(10)
 
         self.chat_log = QTextEdit()
         self.chat_log.setReadOnly(True)
         self.chat_log.setStyleSheet(
             """
             QTextEdit {
-                background-color: rgba(6, 24, 42, 128);
-                color: #E7F7FF;
-                font-family: Consolas;
+                background-color: rgba(6, 14, 24, 128);
+                color: #E7F4FC;
+                font-family: 'Segoe UI';
                 font-size: 12px;
-                border: 1px solid rgba(165, 238, 255, 115);
-                border-radius: 10px;
-                padding: 8px;
+                border: 1px solid rgba(255, 255, 255, 36);
+                border-radius: 12px;
+                padding: 10px;
             }
-            QScrollBar:vertical { background: transparent; width: 8px; margin: 0; }
-            QScrollBar::handle:vertical { background: rgba(61, 240, 255, 130); border-radius: 4px; min-height: 24px; }
+            QScrollBar:vertical { background: transparent; width: 6px; margin: 4px 2px; }
+            QScrollBar::handle:vertical { background: rgba(140, 210, 238, 100); border-radius: 3px; min-height: 24px; }
             QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
             QScrollBar:horizontal { height: 0; }
             """
         )
         self.chat_log.append(
-            "<span style='color:#6D8FA3'>// oturum açıldı. ses bağlantısı bekleniyor.</span>"
+            "<span style='color:#7E9DB3'>Oturum hazır. Ses bağlantısı bekleniyor.</span>"
         )
         layout.addWidget(self.chat_log, stretch=1)
 
-        layout.addWidget(self._section_label("OTURUM"), alignment=Qt.AlignLeft)
-        mem_row, _mem = self._meta_row("HAFIZA", "YEREL")
-        link_row, _link = self._meta_row("KAYIT", "SES  /  METİN")
-        layout.addLayout(mem_row)
-        layout.addLayout(link_row)
+        self.session_card = InfoCard3D(
+            "Oturum",
+            rows=[
+                ("Model", settings.GEMINI_MODEL),
+                ("Hafıza", "Yerel"),
+                ("Kayıt", "Ses / Metin"),
+            ],
+        )
+        layout.addWidget(self.session_card)
         return panel
 
     def _build_bottom(self):
         bottom = QHBoxLayout()
-        bottom.setSpacing(10)
+        bottom.setSpacing(12)
 
         self.cpu_gauge = OrbGauge3D("CPU", QColor(61, 240, 255))
         self.ram_gauge = OrbGauge3D("RAM", QColor(61, 255, 176))
@@ -1255,70 +1295,57 @@ class MainWindow(QWidget):
 
         bottom.addStretch()
 
-        action = QVBoxLayout()
-        action.setSpacing(6)
-
-        self.btn_spotlight = Icon3DButton("HIZLI KOMUT", kind="spotlight", accent="#00E5FF", subtitle="Ctrl+Space")
-        self.btn_spotlight.setMinimumSize(156, 46)
+        self.btn_spotlight = Icon3DButton("Hızlı Komut", kind="spotlight", accent="#3DF0FF", subtitle="Ctrl+Space")
+        self.btn_spotlight.setMinimumSize(148, 50)
         self.btn_spotlight.clicked.connect(self.toggle_spotlight)
 
-        self.btn_vision = Icon3DButton("VİZYON AI", kind="vision", accent="#00B4D8", subtitle="Ekrana Bak")
-        self.btn_vision.setMinimumSize(148, 46)
+        self.btn_vision = Icon3DButton("Vizyon AI", kind="vision", accent="#58C4FF", subtitle="Ekrana Bak")
+        self.btn_vision.setMinimumSize(140, 50)
         self.btn_vision.clicked.connect(self._run_vision_ai)
 
-        self.btn_game_mode = Icon3DButton("OYUN MODU", kind="game", accent="#FFB020", subtitle="Eco HUD")
-        self.btn_game_mode.setMinimumSize(152, 46)
+        self.btn_game_mode = Icon3DButton("Oyun Modu", kind="game", accent="#FFB020", subtitle="Eco HUD")
+        self.btn_game_mode.setMinimumSize(144, 50)
         self.btn_game_mode.setToolTip("Yüksek Performans Güç Planı + RAM Temizliği + Düşük GPU/CPU Eco HUD")
         self.btn_game_mode.clicked.connect(self._toggle_game_mode_ui)
         self._style_game_mode_button(False)
 
-        self.btn_ram_boost = Icon3DButton("RAM TEMİZLE", kind="ram", accent="#7FD8FF", subtitle="Bellek Aç")
-        self.btn_ram_boost.setMinimumSize(156, 46)
+        self.btn_ram_boost = Icon3DButton("RAM Temizle", kind="ram", accent="#3DFFB0", subtitle="Bellek Aç")
+        self.btn_ram_boost.setMinimumSize(148, 50)
         self.btn_ram_boost.setToolTip("Arka plan uygulamalarının RAM önbelleğini güvenli şekilde boşaltır")
         self.btn_ram_boost.clicked.connect(self._run_ram_boost_ui)
 
-        self.toggle_button = Icon3DButton("SES BAĞLANTISINI AÇ", kind="voice", accent=NEON_CYAN, subtitle="Dinlemeyi Başlat")
-        self.toggle_button.setMinimumSize(280, 50)
-        self.toggle_button.set_font_sizes(10, 7)
+        self.toggle_button = Icon3DButton(
+            "Ses Bağlantısını Aç", kind="voice", accent=NEON_CYAN,
+            subtitle="Dinlemeyi başlat", primary=True,
+        )
+        self.toggle_button.setMinimumSize(218, 50)
         self.toggle_button.clicked.connect(self.toggle_listening)
 
-        serial_badge = Badge3DPlaque(
-            f"RIFKI v{APP_VERSION}  ·  VOX-TR  ·  LOCAL",
-            accent="#4E7084",
-            title_pt=7,
-            radius=7.0,
-            depth=2.0,
-            pad_x=12,
-            pad_y=3,
+        dock = QFrame()
+        dock.setStyleSheet(
+            "QFrame { background: rgba(8, 16, 28, 150); "
+            "border: 1px solid rgba(255, 255, 255, 38); border-radius: 18px; }"
         )
+        dock_row = QHBoxLayout(dock)
+        dock_row.setContentsMargins(10, 8, 10, 8)
+        dock_row.setSpacing(8)
+        dock_row.addWidget(self.btn_spotlight)
+        dock_row.addWidget(self.btn_vision)
+        dock_row.addWidget(self.btn_game_mode)
+        dock_row.addWidget(self.btn_ram_boost)
+        dock_row.addWidget(self.toggle_button)
 
-        btn_row = QHBoxLayout()
-        btn_row.setSpacing(8)
-        btn_row.addWidget(self.btn_spotlight)
-        btn_row.addWidget(self.btn_vision)
-        btn_row.addWidget(self.btn_game_mode)
-        btn_row.addWidget(self.btn_ram_boost)
-
-        footer_row = QHBoxLayout()
-        footer_row.setSpacing(10)
-        footer_row.addWidget(serial_badge, alignment=Qt.AlignBottom)
-        footer_row.addStretch()
-        footer_row.addWidget(self.toggle_button)
-
-        action.addStretch()
-        action.addLayout(btn_row)
-        action.addLayout(footer_row)
-        bottom.addLayout(action)
+        bottom.addWidget(dock, alignment=Qt.AlignBottom)
         return bottom
 
     def _style_game_mode_button(self, active: bool):
         if not hasattr(self, "btn_game_mode"):
             return
         if active:
-            self.btn_game_mode.set_label("OYUN MODU", "AKTİF")
+            self.btn_game_mode.set_label("Oyun Modu", "Aktif")
             self.btn_game_mode.set_accent("#3DFFB0")
         else:
-            self.btn_game_mode.set_label("OYUN MODU", "Eco HUD")
+            self.btn_game_mode.set_label("Oyun Modu", "Eco HUD")
             self.btn_game_mode.set_accent("#FFB020")
 
     def _notify_game_mode_from_thread(self, active: bool):
@@ -1359,7 +1386,7 @@ class MainWindow(QWidget):
         if self._vision_worker is not None and self._vision_worker.isRunning():
             return
         self.btn_vision.setEnabled(False)
-        self.btn_vision.set_label("ANALİZ EDİLİYOR", "Bekleyin")
+        self.btn_vision.set_label("Analiz Ediliyor", "Bekleyin")
         self.btn_vision.set_accent("#FFB020")
         self.on_user_message("Canlı Vizyon Analizi (Ekrana Bak)")
         self._set_sys_pill("THINKING")
@@ -1372,8 +1399,8 @@ class MainWindow(QWidget):
 
     def _on_vision_success(self, res: str):
         self.btn_vision.setEnabled(True)
-        self.btn_vision.set_label("VİZYON AI", "Ekrana Bak")
-        self.btn_vision.set_accent("#00B4D8")
+        self.btn_vision.set_label("Vizyon AI", "Ekrana Bak")
+        self.btn_vision.set_accent("#58C4FF")
         idle = "LISTENING" if self._listening_active else "IDLE"
         self._set_sys_pill(idle)
         self.on_assistant_message(res)
@@ -1393,8 +1420,8 @@ class MainWindow(QWidget):
 
     def _on_vision_failure(self, err: str):
         self.btn_vision.setEnabled(True)
-        self.btn_vision.set_label("VİZYON AI", "Ekrana Bak")
-        self.btn_vision.set_accent("#00B4D8")
+        self.btn_vision.set_label("Vizyon AI", "Ekrana Bak")
+        self.btn_vision.set_accent("#58C4FF")
         idle = "LISTENING" if self._listening_active else "IDLE"
         self._set_sys_pill(idle)
         self.on_error_message(f"Vizyon analizi hatası: {err}")
@@ -1404,10 +1431,10 @@ class MainWindow(QWidget):
 
     def _style_arm_button(self, live: bool):
         if live:
-            self.toggle_button.set_label("SES BAĞLANTISINI KES", "Mikrofon Aktif")
+            self.toggle_button.set_label("Ses Bağlantısını Kes", "Mikrofon aktif")
             self.toggle_button.set_accent("#FFB020")
         else:
-            self.toggle_button.set_label("SES BAĞLANTISINI AÇ", "Dinlemeyi Başlat")
+            self.toggle_button.set_label("Ses Bağlantısını Aç", "Dinlemeyi başlat")
             self.toggle_button.set_accent(NEON_CYAN)
 
     def _set_directive(self, text: str):
@@ -1458,10 +1485,9 @@ class MainWindow(QWidget):
     def _enter_standby_ui(self):
         self._listening_active = False
         self._style_arm_button(False)
-        self.audio_value.set_text("KAPALI")
-        self.audio_value.set_accent("#6d8fa3")
+        self.subsystems_card.set_row_value("Ses Bağlantısı", "Kapalı", "#8BA8BC")
         self._set_directive(f"Bağlantı kapalı. Açıldığında «{self._wake_pretty}» ile uyanırım.")
-        self.status_badge.set_text("BEKLEMEDE", "Ses bağlantısı kapalı")
+        self.status_badge.set_text("Beklemede", "Ses bağlantısı kapalı")
         self.status_badge.set_accent(NEON_CYAN)
         self.core_widget.set_state("OFF")
         self.waveform.set_state("IDLE")
@@ -1476,13 +1502,12 @@ class MainWindow(QWidget):
             self.voice_worker.start()
             self._listening_active = True
             self._style_arm_button(True)
-            self.audio_value.set_text("AÇIK")
-            self.audio_value.set_accent("#3DFFB0")
+            self.subsystems_card.set_row_value("Ses Bağlantısı", "Açık", "#3DFFB0")
             self._set_directive(
                 f"Dinliyorum — netçe «{self._wake_pretty}» deyin "
                 "(mikrofon açık, internet gerekli)."
             )
-            self.status_badge.set_text("UYANDIRMA", "Uyandırma kelimesi bekleniyor")
+            self.status_badge.set_text("Uyandırma", "Uyandırma kelimesi bekleniyor")
             self.status_badge.set_accent("#7FD8FF")
             self.core_widget.set_state("IDLE")
             self._sync_render_cadence()

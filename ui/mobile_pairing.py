@@ -1,19 +1,16 @@
 """
 ui/mobile_pairing.py
 --------------------
-Mobil eşleştirme penceresi: LAN + tunnel QR.
+Modern Spatial Liquid Glass mobil eşleştirme penceresi: LAN + tunnel QR.
 """
 
 from PyQt5.QtCore import Qt, pyqtSignal
-from PyQt5.QtGui import QCursor, QFont
 from PyQt5.QtWidgets import (
-    QDialog,
-    QVBoxLayout,
-    QLabel,
-    QHBoxLayout,
-    QPushButton,
-    QFrame,
     QApplication,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QVBoxLayout,
 )
 
 from bridge.pairing import (
@@ -24,142 +21,104 @@ from bridge.pairing import (
     tunnel_manager,
 )
 from core.logger import get_logger
+from ui.ui_3d import Badge3DPlaque, GlassDialogBase, Icon3DButton
 
 log = get_logger("ui.mobile_pairing")
 
 
-class MobilePairingWindow(QDialog):
+class MobilePairingWindow(GlassDialogBase):
     tunnel_ready = pyqtSignal(str)
     closed = pyqtSignal()
 
     def __init__(self, parent=None):
         # parent=None: masaüstü HUD'unun altında kalmasın / tıklama yutmasın
-        super().__init__(None)
-        self.setWindowTitle("RIFKI — Mobil bağlantı")
+        super().__init__("Mobil Bağlantı", accent="#3DF0FF", parent=None)
         self.setModal(False)
-        self.setWindowFlags(
-            Qt.Window
-            | Qt.WindowStaysOnTopHint
-            | Qt.WindowCloseButtonHint
-            | Qt.WindowTitleHint
-            | Qt.WindowSystemMenuHint
-        )
         self.setAttribute(Qt.WA_DeleteOnClose, False)
         self.setAttribute(Qt.WA_ShowWithoutActivating, False)
-        self.setMinimumSize(380, 540)
-        self.resize(400, 560)
-        self.setStyleSheet(
-            """
-            QDialog { background: #0A1218; color: #E7F7FF; }
-            QLabel { background: transparent; }
-            QPushButton {
-              background: #1A2A34; color: #E7F7FF;
-              border: 1px solid #243442; border-radius: 10px;
-              padding: 12px 14px; font-weight: 650; font-size: 14px;
-            }
-            QPushButton:hover { border-color: #3DF0FF; color: #3DF0FF; }
-            QPushButton:pressed { background: #243442; }
-            QPushButton:disabled { color: #6D8FA3; border-color: #243442; }
-            QPushButton[active="true"] {
-              background: #3DF0FF; color: #041018; border: none;
-            }
-            """
+        self.setFixedSize(412, 560)
+
+        hint_card = QFrame()
+        hint_card.setStyleSheet(
+            "QFrame { background: rgba(6, 14, 24, 130); "
+            "border: 1px solid rgba(255, 255, 255, 28); border-radius: 12px; }"
         )
-
-        root = QVBoxLayout(self)
-        root.setContentsMargins(20, 20, 20, 20)
-        root.setSpacing(12)
-
-        header_row = QHBoxLayout()
-        header_row.setContentsMargins(0, 0, 0, 0)
-        title = QLabel("Mobil bağlantı")
-        title.setFont(QFont("Segoe UI", 16, QFont.Bold))
-        header_row.addWidget(title)
-        header_row.addStretch(1)
-
-        self.btn_top_close = QPushButton("✕")
-        self.btn_top_close.setCursor(QCursor(Qt.PointingHandCursor))
-        self.btn_top_close.setFixedSize(30, 30)
-        self.btn_top_close.setToolTip("Kapat (Esc)")
-        self.btn_top_close.setStyleSheet(
-            """
-            QPushButton {
-              background: transparent; color: #6D8FA3;
-              border: 1px solid #243442; border-radius: 6px;
-              font-size: 14px; font-weight: bold; padding: 0px;
-            }
-            QPushButton:hover {
-              background: #E03131; color: #FFFFFF; border-color: #E03131;
-            }
-            """
-        )
-        self.btn_top_close.clicked.connect(self.close)
-        header_row.addWidget(self.btn_top_close)
-        root.addLayout(header_row)
-
+        hl = QVBoxLayout(hint_card)
+        hl.setContentsMargins(14, 10, 14, 10)
         hint = QLabel(
-            "Telefondaki RIFKI uygulamasında «QR tara» deyin ve "
-            "aşağıdaki kodu okutun. Bilgisayarınızın açık kalması gerekir."
+            "Telefon kamerasıyla veya RIFKI uygulamasında «QR tara» ile okutun. "
+            "Bağlantı süresince bilgisayarınız açık kalmalıdır."
         )
         hint.setWordWrap(True)
-        hint.setStyleSheet("color: #6D8FA3; font-size: 13px;")
-        root.addWidget(hint)
-
-        self.mode_label = QLabel("AYNI WI‑FI")
-        self.mode_label.setStyleSheet(
-            "color: #3DFFB0; font-size: 12px; letter-spacing: 1px; font-weight: 650;"
+        hint.setStyleSheet(
+            "color: #C2D8E6; font-family: 'Segoe UI'; font-size: 12px; "
+            "background: transparent; border: none;"
         )
-        root.addWidget(self.mode_label)
+        hl.addWidget(hint)
+        self.content_layout.addWidget(hint_card)
 
-        frame = QFrame()
-        frame.setStyleSheet(
-            "QFrame { background: #121C24; border: 1px solid #243442; border-radius: 12px; }"
+        self.mode_badge = Badge3DPlaque(
+            "Aynı Wi-Fi",
+            accent="#3DFFB0",
+            title_pt=9,
+            show_led=True,
+            align=Qt.AlignLeft,
+            radius=13.0,
+            depth=1.5,
+            pad_x=14,
+            pad_y=4,
         )
-        fl = QVBoxLayout(frame)
-        fl.setContentsMargins(16, 16, 16, 16)
+        self.content_layout.addWidget(self.mode_badge, alignment=Qt.AlignLeft)
+
+        # Dış girintili cam yuva + içinde yüksek kontrastlı beyaz QR kartı
+        qr_well = QFrame()
+        qr_well.setStyleSheet(
+            "QFrame { background: rgba(6, 14, 24, 145); "
+            "border: 1px solid rgba(255, 255, 255, 36); border-radius: 16px; }"
+        )
+        wl = QVBoxLayout(qr_well)
+        wl.setContentsMargins(16, 16, 16, 16)
+        wl.setAlignment(Qt.AlignCenter)
+
+        qr_card = QFrame()
+        qr_card.setStyleSheet(
+            "QFrame { background: #FFFFFF; border: none; border-radius: 14px; }"
+        )
+        ql = QVBoxLayout(qr_card)
+        ql.setContentsMargins(10, 10, 10, 10)
         self.qr_label = QLabel()
         self.qr_label.setAlignment(Qt.AlignCenter)
-        self.qr_label.setMinimumSize(280, 280)
-        fl.addWidget(self.qr_label)
-        root.addWidget(frame, stretch=1)
+        self.qr_label.setFixedSize(244, 244)
+        self.qr_label.setStyleSheet("background: transparent; border: none;")
+        ql.addWidget(self.qr_label)
+        wl.addWidget(qr_card, alignment=Qt.AlignCenter)
+        self.content_layout.addWidget(qr_well, stretch=1)
 
         self.status = QLabel("")
         self.status.setWordWrap(True)
-        self.status.setStyleSheet("color: #6D8FA3; font-size: 12px;")
-        root.addWidget(self.status)
+        self.status.setAlignment(Qt.AlignCenter)
+        self.status.setStyleSheet(
+            "color: #9BB8CC; font-family: 'Segoe UI'; font-size: 11px; background: transparent;"
+        )
+        self.content_layout.addWidget(self.status)
 
         row = QHBoxLayout()
         row.setSpacing(10)
-        self.btn_lan = QPushButton("Aynı Wi‑Fi")
-        self.btn_lan.setCursor(QCursor(Qt.PointingHandCursor))
-        self.btn_lan.setMinimumHeight(44)
+        self.btn_lan = Icon3DButton(
+            "Aynı Wi-Fi", kind="wifi", accent="#3DFFB0", subtitle="Yerel ağ", primary=True
+        )
+        self.btn_lan.setMinimumHeight(48)
         self.btn_lan.clicked.connect(self.show_lan_qr)
-        self.btn_remote = QPushButton("Uzaktan (internet)")
-        self.btn_remote.setCursor(QCursor(Qt.PointingHandCursor))
-        self.btn_remote.setMinimumHeight(44)
+
+        self.btn_remote = Icon3DButton(
+            "Uzaktan", kind="globe", accent="#3DF0FF", subtitle="İnternet tüneli", primary=False
+        )
+        self.btn_remote.setMinimumHeight(48)
         self.btn_remote.clicked.connect(self.show_remote_qr)
+
         row.addWidget(self.btn_lan)
         row.addWidget(self.btn_remote)
-        root.addLayout(row)
-
-        self.btn_close = QPushButton("✕ Pencereyi Kapat")
-        self.btn_close.setCursor(QCursor(Qt.PointingHandCursor))
-        self.btn_close.setMinimumHeight(38)
-        self.btn_close.setToolTip("Kapat (Esc)")
-        self.btn_close.setStyleSheet(
-            """
-            QPushButton {
-              background: #121C24; color: #8EA8B8;
-              border: 1px solid #243442; border-radius: 8px;
-              font-size: 13px; font-weight: 600; padding: 6px 12px;
-            }
-            QPushButton:hover {
-              background: #1A2A34; color: #3DF0FF; border-color: #3DF0FF;
-            }
-            """
-        )
-        self.btn_close.clicked.connect(self.close)
-        root.addWidget(self.btn_close)
+        self.content_layout.addLayout(row)
 
         self.tunnel_ready.connect(self._on_tunnel_url)
         self._token = ""
@@ -167,12 +126,13 @@ class MobilePairingWindow(QDialog):
         self._set_active_button("lan")
 
     def _set_active_button(self, which: str) -> None:
-        self.btn_lan.setProperty("active", "true" if which == "lan" else "false")
-        self.btn_remote.setProperty("active", "true" if which == "remote" else "false")
-        self.btn_lan.style().unpolish(self.btn_lan)
-        self.btn_lan.style().polish(self.btn_lan)
-        self.btn_remote.style().unpolish(self.btn_remote)
-        self.btn_remote.style().polish(self.btn_remote)
+        is_lan = which == "lan"
+        self.btn_lan._primary = is_lan
+        self.btn_lan._cache.clear()
+        self.btn_lan.update()
+        self.btn_remote._primary = not is_lan
+        self.btn_remote._cache.clear()
+        self.btn_remote.update()
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -197,25 +157,21 @@ class MobilePairingWindow(QDialog):
             self.closed.emit()
 
     def show_lan_qr(self):
-        log.info("Mobil bağlantı: Aynı Wi‑Fi tıklandı")
+        log.info("Mobil bağlantı: Aynı Wi-Fi tıklandı")
         self._set_active_button("lan")
-        self.mode_label.setText("AYNI WI‑FI")
-        self.mode_label.setStyleSheet(
-            "color: #3DFFB0; font-size: 12px; letter-spacing: 1px; font-weight: 650;"
-        )
+        self.mode_badge.set_text("Aynı Wi-Fi")
+        self.mode_badge.set_led("#3DFFB0", bright=True)
         self.btn_lan.setEnabled(True)
         self.btn_remote.setEnabled(True)
         url = lan_bridge_url()
-        self._set_qr(url, "Telefon ve bilgisayar aynı Wi‑Fi ağında olmalı.")
+        self._set_qr(url, "Telefon ve bilgisayar aynı Wi-Fi ağında olmalı.")
         QApplication.processEvents()
 
     def show_remote_qr(self):
         log.info("Mobil bağlantı: Uzaktan tıklandı")
         self._set_active_button("remote")
-        self.mode_label.setText("UZAKTAN")
-        self.mode_label.setStyleSheet(
-            "color: #3DF0FF; font-size: 12px; letter-spacing: 1px; font-weight: 650;"
-        )
+        self.mode_badge.set_text("Uzaktan (İnternet)")
+        self.mode_badge.set_led("#3DF0FF", bright=True)
         self.status.setText("İnternet tüneli açılıyor… Birkaç saniye bekleyin.")
         self.qr_label.clear()
         self.btn_remote.setEnabled(False)
@@ -247,7 +203,7 @@ class MobilePairingWindow(QDialog):
         self._token = ensure_bridge_token()
         self._current_url = base_url
         uri = pair_uri(base_url, self._token)
-        pix = make_qr_pixmap(uri, 280)
+        pix = make_qr_pixmap(uri, 240)
         self.qr_label.setPixmap(pix)
         self.status.setText(note)
         log.info(f"Eşleştirme QR hazır: {base_url}")

@@ -580,6 +580,8 @@ class AsciiBackdrop:
         self._last_eye_render = 0.0
         self._eye_dirty = True
         self._eco_mode = False
+        self._vignette_pixmap = None
+        self._vignette_key = None
 
         now = time.perf_counter()
         self._last = now
@@ -599,7 +601,7 @@ class AsciiBackdrop:
         self._gaze_target = np.zeros(2, dtype=np.float32)
         self._next_saccade = now + 1.0
 
-        self._c_bg = QColor(26, 78, 112, 160)       # Siber cyan matris akışı
+        self._c_bg = QColor(32, 102, 140, 62)        # Sakin atmosferik cyan matris akışı
         self._c_sclera = QColor(220, 248, 255, 255) # Parlak buz beyazı
         self._c_crease = QColor(61, 240, 255, 190)  # Neon Cyan
         self._c_glint = QColor(255, 255, 255, 255)  # Saf Beyaz
@@ -607,7 +609,7 @@ class AsciiBackdrop:
         self._c_lash = QColor(3, 10, 20, 250)
         self._c_morph = QColor(120, 245, 255, 255)  # Konuşma geometrisi parlak cyan
         self._c_core = QColor(255, 255, 255, 255)   # Odak parlaması beyaz
-        self._c_clear = QColor(2, 6, 12)
+        self._c_clear = QColor(4, 10, 18)
         self._morph_alphabet = np.array(list("0O*#%X+@<>{}[]"), dtype="<U1")
 
     def set_state(self, state: str):
@@ -799,6 +801,29 @@ class AsciiBackdrop:
 
         if clip_rect is not None:
             painter.restore()
+
+        # Önbellekli radyal vinyet & merkez cyan aura (kenarları yumuşatır, gözü öne çıkarır)
+        v_key = (W, H, round(cx, 1), round(cy, 1))
+        if self._vignette_pixmap is None or self._vignette_key != v_key:
+            vp = QPixmap(W, H)
+            vp.fill(Qt.transparent)
+            vpa = QPainter(vp)
+            aura = QRadialGradient(cx, cy, max(W, H) * 0.34)
+            aura.setColorAt(0.0, QColor(28, 148, 192, 42))
+            aura.setColorAt(0.6, QColor(12, 62, 92, 14))
+            aura.setColorAt(1.0, QColor(0, 0, 0, 0))
+            vpa.fillRect(0, 0, W, H, aura)
+            vig = QRadialGradient(cx, cy, max(W, H) * 0.72)
+            vig.setColorAt(0.32, QColor(0, 0, 0, 0))
+            vig.setColorAt(1.0, QColor(2, 5, 11, 185))
+            vpa.fillRect(0, 0, W, H, vig)
+            vpa.end()
+            self._vignette_pixmap = vp
+            self._vignette_key = v_key
+        if clip_rect is not None:
+            painter.drawPixmap(clip_rect, self._vignette_pixmap, clip_rect)
+        else:
+            painter.drawPixmap(0, 0, self._vignette_pixmap)
 
         # 2. Göz katmanını yalnızca aralığı dolduğunda veya durum değiştiğinde yeniden çiz
         if self._eco_mode:

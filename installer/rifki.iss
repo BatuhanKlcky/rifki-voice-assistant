@@ -1,6 +1,6 @@
 ; RIFKI Windows Setup — Google Gemini API .env formu
 #define MyAppName "RIFKI"
-#define MyAppVersion "2.9.0"
+#define MyAppVersion "2.9.1"
 #define MyAppPublisher "RIFKI"
 #define MyAppExeName "RIFKI.exe"
 
@@ -23,7 +23,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 SetupLogging=yes
 UninstallDisplayIcon={app}\{#MyAppExeName}
 SetupIconFile=..\assets\rifki.ico
-VersionInfoVersion=2.9.0.0
+VersionInfoVersion=2.9.1.0
 VersionInfoProductName=RIFKI
 
 [Languages]
